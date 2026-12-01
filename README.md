@@ -8,7 +8,7 @@ Proyek IoT pemantau suhu dan kelembaban berbasis **Raspberry Pi Pico W (MicroPyt
 - **Indikator 2 LED Status:**
   - **LED Hijau (GP14)** menyala saat kondisi suhu **aman** (`<= 27.0 °C`).
   - **LED Merah (GP13)** menyala saat suhu **di atas batas** (`> 27.0 °C`).
-- **Alarm Buzzer (GP15):** Berbunyi nada peringatan putus-putus saat suhu `> 27.0 °C` dan mencetak pesan `PERINGATAN! Suhu diatas 27 derajat` pada Serial Monitor.
+- **Alarm Buzzer (GP15):** Berbunyi nada peringatan putus-putus selama **3 detik** saat suhu baru melewati `27.0 °C` (lalu otomatis diam agar tidak mengganggu, sementara LED Merah & LCD tetap siaga) dan mencetak pesan `PERINGATAN! Suhu diatas 27 derajat` pada Serial Monitor.
 - **Tampilan LCD 16x2 I2C (GP20/GP21):**
   - Saat aman (`<= 27.0 °C`): Baris 1 menampilkan `Status: AMAN`, Baris 2 menampilkan suhu dan kelembaban (`S:25.0°C K:60.0%`).
   - Saat bahaya (`> 27.0 °C`): Baris 1 menampilkan teks berjalan `PERINGATAN! Suhu diatas 27 derajat`, sementara Baris 2 tetap stabil menampilkan suhu dan kelembaban terkini.
@@ -101,7 +101,7 @@ Proyek IoT pemantau suhu dan kelembaban berbasis **Raspberry Pi Pico W (MicroPyt
    - LCD menampilkan `Status: AMAN` di baris 1 dan `S:25.0°C K:60.0%` di baris 2.
 2. Klik komponen **DHT22** pada kanvas simulasi, lalu geser slider suhu ke atas **27 °C** (misalnya **30 °C**):
    - **LED Hijau** langsung mati, **LED Merah** menyala.
-   - **Buzzer** berbunyi alarm putus-putus.
+   - **Buzzer** berbunyi alarm putus-putus selama sekitar **3 detik** lalu berhenti otomatis agar tidak bising terus-menerus (bisa berbunyi lagi jika suhu sempat turun aman lalu naik lagi `> 27 °C`).
    - Baris 1 LCD menampilkan teks berjalan `PERINGATAN! Suhu diatas 27 derajat`, sementara baris 2 menampilkan suhu & kelembaban terbaru.
    - Serial Monitor mencetak `[ALARM] PERINGATAN! Suhu diatas 27 derajat`.
    - Notifikasi peringatan langsung terkirim ke Telegram dan status alarm `1` tercatat di ThingSpeak.
@@ -219,7 +219,7 @@ Perangkat     : Device-1
 Suhu saat ini : 28.5 C
 Kelembaban    : 65.0 %
 Batas aman    : <= 27.0 C
-Status        : LED MERAH & Buzzer AKTIF
+Status        : LED MERAH & Alarm Peringatan AKTIF
 ```
 Saat suhu turun kembali menjadi `<= 27.0 °C`:
 ```text

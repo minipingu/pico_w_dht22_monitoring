@@ -7,7 +7,7 @@
 # 2. Indikator 2 LED:
 #    - LED Hijau (GP14) menyala saat suhu aman (<= 27.0 C)
 #    - LED Merah (GP13) menyala saat suhu diatas 27.0 C
-# 3. Buzzer (GP15) berbunyi alarm saat suhu > 27.0 C + pesan peringatan Serial
+# 3. Buzzer (GP15) berbunyi alarm singkat (~3 detik) saat suhu > 27.0 C + pesan Serial
 # 4. LCD 16x2 I2C (GP20 SDA, GP21 SCL):
 #    - Aman   -> Baris 1: "Status: AMAN" | Baris 2: Suhu & Kelembaban
 #    - Bahaya -> Baris 1: Teks berjalan "PERINGATAN! Suhu diatas 27 derajat"
@@ -89,6 +89,7 @@ BUZZER_PASSIVE = True
 INTERVAL_BACA_DHT_MS = 2000     # Baca DHT22 setiap 2 detik
 INTERVAL_SCROLL_LCD_MS = 350    # Kecepatan geser teks peringatan pada baris 1 LCD
 INTERVAL_BEEP_BUZZER_MS = 250   # Pola bunyi alarm buzzer (250ms ON / 250ms OFF)
+BUZZER_WARN_DURATION_MS = 3000  # Durasi bunyi peringatan buzzer (3 detik) agar tidak bising terus
 INTERVAL_WIFI_RETRY_MS = 30000  # Coba sambung ulang Wi-Fi tiap 30 detik jika terputus
 
 
@@ -422,6 +423,8 @@ def main():
     status_bahaya_sebelumnya = False
     scroll_offset = 0
     buzzer_state = False
+    buzzer_warn_active = False
+    buzzer_warn_start_ms = None
 
     # Penanda waktu non-blocking
     last_dht_ms = None
@@ -438,6 +441,7 @@ def main():
         # 1. Coba sambung ulang Wi-Fi secara berkala jika terputus
         if not wlan.isconnected() and time.ticks_diff(sekarang, last_wifi_retry_ms) >= INTERVAL_WIFI_RETRY_MS:
             last_wifi_retry_ms = sekarang
+            set_buzzer(False)
             konek_wifi(timeout_detik=8)
             sekarang = time.ticks_ms()
 
@@ -458,14 +462,17 @@ def main():
                     led_hijau.value(0)
                     if not status_bahaya_sebelumnya:
                         scroll_offset = 0
-                        buzzer_state = True
-                    set_buzzer(True, 2400)
+                        buzzer_warn_active = True
+                        buzzer_warn_start_ms = None
+                        buzzer_state = False
                     print("[ALARM] {} | Suhu: {:.1f} C | Kelembaban: {:.1f} %".format(
                         PESAN_PERINGATAN, suhu, kelembaban
                     ))
                 else:
                     led_hijau.value(1)
                     led_merah.value(0)
+                    buzzer_warn_active = False
+                    buzzer_warn_start_ms = None
                     buzzer_state = False
                     set_buzzer(False, lepas_pwm=True)
                     print("[AMAN] Suhu: {:.1f} C | Kelembaban: {:.1f} %".format(suhu, kelembaban))
@@ -486,13 +493,14 @@ def main():
                         or time.ticks_diff(sekarang, last_tg_attempt_ms) >= tg_next_wait_ms
                     )
                     if perlu_kirim_tg and telegram_siap():
+                        set_buzzer(False)  # Jeda buzzer agar tidak macet menyala saat request jaringan
                         pesan_tg = (
                             "[{}] PERINGATAN! Suhu diatas 27 derajat\n"
                             "Perangkat     : {}\n"
                             "Suhu saat ini : {:.1f} C\n"
                             "Kelembaban    : {:.1f} %\n"
                             "Batas aman    : <= {:.1f} C\n"
-                            "Status        : LED MERAH & Buzzer AKTIF"
+                            "Status        : LED MERAH & Alarm Peringatan AKTIF"
                         ).format(DEVICE_NAME, DEVICE_NAME, suhu, kelembaban, SUHU_BATAS)
                         sukses_tg = kirim_telegram(pesan_tg)
                         sekarang = time.ticks_ms()
@@ -524,9 +532,19 @@ def main():
                 scroll_offset = (scroll_offset + 1) % len(SCROLL_BUFFER)
                 tampilkan_lcd(teks_scroll_peringatan(scroll_offset), format_baris_sensor(suhu, kelembaban))
 
-        # 4. Pola bunyi putus-putus buzzer alarm saat suhu > 27 C
-        if status_bahaya:
-            if time.ticks_diff(sekarang, last_beep_ms) >= INTERVAL_BEEP_BUZZER_MS:
+        # 4. Pola bunyi putus-putus buzzer maksimal 3 detik saat peringatan baru aktif
+        if status_bahaya and buzzer_warn_active:
+            if buzzer_warn_start_ms is None:
+                buzzer_warn_start_ms = sekarang
+                last_beep_ms = sekarang
+                buzzer_state = True
+                set_buzzer(True, 2400)
+            elif time.ticks_diff(sekarang, buzzer_warn_start_ms) >= BUZZER_WARN_DURATION_MS:
+                buzzer_warn_active = False
+                buzzer_state = False
+                set_buzzer(False, lepas_pwm=True)
+                print("[BUZZER] Peringatan suara selesai (3 detik), LED & LCD tetap aktif.")
+            elif time.ticks_diff(sekarang, last_beep_ms) >= INTERVAL_BEEP_BUZZER_MS:
                 last_beep_ms = sekarang
                 buzzer_state = not buzzer_state
                 set_buzzer(buzzer_state, 2400)
@@ -534,6 +552,7 @@ def main():
         # 5. Kirim data berkala ke ThingSpeak (minimal tiap 15+ detik)
         if suhu is not None and (last_ts_ms is None or time.ticks_diff(sekarang, last_ts_ms) >= THINGSPEAK_INTERVAL_MS):
             last_ts_ms = sekarang
+            set_buzzer(False)
             kirim_thingspeak(suhu, kelembaban, status_bahaya)
 
         time.sleep_ms(40)
