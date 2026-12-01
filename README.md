@@ -214,7 +214,8 @@ TELEGRAM_SEND_RECOVERY = True
 ### Contoh Pesan Peringatan yang Masuk ke Telegram
 Saat suhu terdeteksi di atas `27.0 °C`:
 ```text
-PERINGATAN! Suhu diatas 27 derajat
+[Device-1] PERINGATAN! Suhu diatas 27 derajat
+Perangkat     : Device-1
 Suhu saat ini : 28.5 C
 Kelembaban    : 65.0 %
 Batas aman    : <= 27.0 C
@@ -222,11 +223,24 @@ Status        : LED MERAH & Buzzer AKTIF
 ```
 Saat suhu turun kembali menjadi `<= 27.0 °C`:
 ```text
-INFO: Suhu kembali AMAN
+[Device-1] INFO: Suhu kembali AMAN
+Perangkat     : Device-1
 Suhu saat ini : 26.2 C
 Kelembaban    : 61.5 %
 Status        : LED HIJAU AKTIF
 ```
+
+### Menggunakan 1 Telegram untuk 2 Device (atau Lebih)
+Bisa. Beberapa Raspberry Pi Pico W dapat mengirim notifikasi ke **1 Bot Telegram & 1 Chat ID yang sama** secara bersamaan tanpa bentrok (karena semua perangkat hanya memanggil API kirim pesan `sendMessage`).
+
+Pengaturan di masing-masing Pico W:
+
+| Pengaturan di `main.py` | Pico W #1 | Pico W #2 | Keterangan |
+| :--- | :--- | :--- | :--- |
+| `DEVICE_NAME` | `"Device-1 (Ruang A)"` | `"Device-2 (Ruang B)"` | **Dibedakan** agar notifikasi Telegram jelas asalnya |
+| `TELEGRAM_BOT_TOKEN` | Token Bot Anda | Token Bot **yang sama** | Sama persis |
+| `TELEGRAM_CHAT_ID` | Chat ID Anda | Chat ID **yang sama** | Sama persis |
+| `THINGSPEAK_API_KEY` | Write Key Channel 1 | Write Key **Channel 2** | **Disarankan pakai 2 Channel berbeda** (1 akun gratis ThingSpeak bisa buat hingga 4 Channel) agar pengiriman tiap 20 detik tidak saling menimpa / terkena limit 15 detik |
 
 ---
 

@@ -34,6 +34,14 @@ except ImportError:
     import requests as urequests
 
 # ==============================================================================
+# 0. IDENTITAS PERANGKAT (PENTING JIKA MEMAKAI LEBIH DARI 1 PICO W)
+# ==============================================================================
+# Jika Anda memiliki 2 device (atau lebih) yang mengirim ke 1 bot Telegram yang sama,
+# ubah nama ini di masing-masing Pico W agar jelas asal notifikasinya:
+# Contoh Pico 1: "Device-1 (Ruang Server)" | Pico 2: "Device-2 (Gudang)"
+DEVICE_NAME = "Device-1"
+
+# ==============================================================================
 # 1. PENGATURAN WI-FI
 # ==============================================================================
 # Di Wokwi Simulator  : SSID = "Wokwi-GUEST", PASSWORD = ""
@@ -384,6 +392,7 @@ def teks_scroll_peringatan(offset):
 def main():
     print("============================================================")
     print(" SISTEM MONITORING SUHU & KELEMBABAN DHT22 (PI PICO W)")
+    print(" Perangkat : {}".format(DEVICE_NAME))
     print(" Batas Aman: <= {:.1f} C | Peringatan: > {:.1f} C".format(SUHU_BATAS, SUHU_BATAS))
     print("============================================================")
 
@@ -478,12 +487,13 @@ def main():
                     )
                     if perlu_kirim_tg and telegram_siap():
                         pesan_tg = (
-                            "PERINGATAN! Suhu diatas 27 derajat\n"
+                            "[{}] PERINGATAN! Suhu diatas 27 derajat\n"
+                            "Perangkat     : {}\n"
                             "Suhu saat ini : {:.1f} C\n"
                             "Kelembaban    : {:.1f} %\n"
                             "Batas aman    : <= {:.1f} C\n"
                             "Status        : LED MERAH & Buzzer AKTIF"
-                        ).format(suhu, kelembaban, SUHU_BATAS)
+                        ).format(DEVICE_NAME, DEVICE_NAME, suhu, kelembaban, SUHU_BATAS)
                         sukses_tg = kirim_telegram(pesan_tg)
                         sekarang = time.ticks_ms()
                         last_tg_attempt_ms = sekarang
@@ -491,11 +501,12 @@ def main():
                 elif status_bahaya_sebelumnya and TELEGRAM_SEND_RECOVERY:
                     if telegram_siap():
                         pesan_pulih = (
-                            "INFO: Suhu kembali AMAN\n"
+                            "[{}] INFO: Suhu kembali AMAN\n"
+                            "Perangkat     : {}\n"
                             "Suhu saat ini : {:.1f} C\n"
                             "Kelembaban    : {:.1f} %\n"
                             "Status        : LED HIJAU AKTIF"
-                        ).format(suhu, kelembaban)
+                        ).format(DEVICE_NAME, DEVICE_NAME, suhu, kelembaban)
                         kirim_telegram(pesan_pulih)
                         sekarang = time.ticks_ms()
                     last_tg_attempt_ms = None
