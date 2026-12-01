@@ -14,7 +14,7 @@ Proyek IoT pemantau suhu dan kelembaban berbasis **Raspberry Pi Pico W (MicroPyt
   - Saat bahaya (`> 27.0 °C`): Baris 1 menampilkan teks berjalan `PERINGATAN! Suhu diatas 27 derajat`, sementara Baris 2 tetap stabil menampilkan suhu dan kelembaban terkini.
 - **Koneksi Wi-Fi Terkonfigurasi:** Mudah diubah di bagian atas `main.py` (`Wokwi-GUEST` untuk simulasi atau Wi-Fi rumah/kantor untuk Pico W fisik).
 - **Integrasi ThingSpeak:** Mengirim suhu (`field1`), kelembaban (`field2`), dan status bahaya (`field3`) secara berkala setiap 20 detik, siap dipantau lewat widget bawaan ThingSpeak.
-- **Notifikasi Telegram Bot:** Mengirim pesan peringatan otomatis ke Telegram saat suhu melewati `27.0 °C` (beserta jeda anti-spam 60 detik dan pesan pemulihan saat suhu kembali aman).
+- **Notifikasi Telegram Bot:** Mengirim pesan peringatan otomatis ke Telegram saat suhu melewati `27.0 °C` (beserta jeda anti-spam 60 detik, pesan pemulihan saat suhu kembali aman, dan identitas `DEVICE_NAME` untuk pemakaian 2 device atau lebih dengan 1 bot Telegram).
 - **Mandiri Tanpa Library Tambahan:** Driver LCD 16x2 I2C sudah tertanam langsung di dalam [main.py](main.py), cukup 1 file kode saja.
 
 ---
@@ -80,7 +80,7 @@ Proyek IoT pemantau suhu dan kelembaban berbasis **Raspberry Pi Pico W (MicroPyt
    WIFI_SSID = "Wokwi-GUEST"
    WIFI_PASSWORD = ""
    ```
-5. Isi `THINGSPEAK_API_KEY`, `TELEGRAM_BOT_TOKEN`, dan `TELEGRAM_CHAT_ID` (lihat Bagian 4 dan Bagian 5 di bawah).
+5. Isi `DEVICE_NAME`, `THINGSPEAK_API_KEY`, `TELEGRAM_BOT_TOKEN`, dan `TELEGRAM_CHAT_ID` (lihat Bagian 4 dan Bagian 5 di bawah).
 6. Klik tombol **Play (Start Simulation)**.
 
 ### Opsi B: Melalui VS Code (Ekstensi Wokwi Simulator)
@@ -255,9 +255,10 @@ Di lingkungan MicroPython, Raspberry Pi Pico W memiliki aturan booting bawaan: s
 4. Salin file [firmware.uf2](firmware.uf2) ke dalam drive **`RPI-RP2`**.
 5. Drive `RPI-RP2` akan tertutup otomatis dan Pico W melakukan restart dengan MicroPython aktif.
 
-### Tahap 2: Sesuaikan Konfigurasi Wi-Fi di `main.py`
-Sebelum diunggah ke Pico W fisik, pastikan `WIFI_SSID` dan `WIFI_PASSWORD` diganti dari `Wokwi-GUEST` ke jaringan Wi-Fi asli Anda (catatan: Pico W mendukung Wi-Fi **2.4 GHz**, bukan 5 GHz):
+### Tahap 2: Sesuaikan Konfigurasi Perangkat & Wi-Fi di `main.py`
+Sebelum diunggah ke Pico W fisik, sesuaikan `DEVICE_NAME` (terutama jika memasang 2 device dengan 1 Telegram), serta ganti `WIFI_SSID` dan `WIFI_PASSWORD` dari `Wokwi-GUEST` ke jaringan Wi-Fi asli Anda (catatan: Pico W mendukung Wi-Fi **2.4 GHz**, bukan 5 GHz):
 ```python
+DEVICE_NAME = "Device-1 (Ruang A)"  # Bedakan nama untuk setiap Pico W
 WIFI_SSID = "Nama_WiFi_2.4GHz_Anda"
 WIFI_PASSWORD = "Password_WiFi_Anda"
 ```
