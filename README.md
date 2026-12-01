@@ -14,7 +14,7 @@ Proyek IoT pemantau suhu dan kelembaban berbasis **Raspberry Pi Pico W (MicroPyt
   - Saat bahaya (`> 27.0 °C`): Baris 1 menampilkan teks berjalan `PERINGATAN! Suhu diatas 27 derajat`, sementara Baris 2 tetap stabil menampilkan suhu dan kelembaban terkini.
 - **Koneksi Wi-Fi Terkonfigurasi:** Mudah diubah di bagian atas `main.py` (`Wokwi-GUEST` untuk simulasi atau Wi-Fi rumah/kantor untuk Pico W fisik).
 - **Integrasi ThingSpeak:** Mengirim suhu (`field1`), kelembaban (`field2`), dan status bahaya (`field3`) secara berkala setiap 20 detik, siap dipantau lewat widget bawaan ThingSpeak.
-- **Notifikasi Telegram Bot:** Mengirim pesan peringatan otomatis ke Telegram saat suhu melewati `27.0 °C` (beserta jeda anti-spam 60 detik, pesan pemulihan saat suhu kembali aman, dan identitas `DEVICE_NAME` untuk pemakaian 2 device atau lebih dengan 1 bot Telegram).
+- **Notifikasi Telegram Bot:** Mengirim pesan peringatan otomatis ke Telegram saat suhu melewati `27.0 °C` (beserta jeda anti-spam 60 detik, pesan pemulihan saat suhu kembali aman, dan identitas nama perangkat / *device name* via `DEVICE_NAME` untuk pemakaian 2 device atau lebih dengan 1 bot Telegram).
 - **Mandiri Tanpa Library Tambahan:** Driver LCD 16x2 I2C sudah tertanam langsung di dalam [main.py](main.py), cukup 1 file kode saja.
 
 ---
@@ -237,7 +237,7 @@ Pengaturan di masing-masing Pico W:
 
 | Pengaturan di `main.py` | Pico W #1 | Pico W #2 | Keterangan |
 | :--- | :--- | :--- | :--- |
-| `DEVICE_NAME` | `"Device-1 (Ruang A)"` | `"Device-2 (Ruang B)"` | **Dibedakan** agar notifikasi Telegram jelas asalnya |
+| `DEVICE_NAME` | `"Device-1 (Ruang A)"` | `"Device-2 (Ruang B)"` | Nama perangkat (*device name*) **dibedakan** agar notifikasi Telegram jelas asalnya |
 | `TELEGRAM_BOT_TOKEN` | Token Bot Anda | Token Bot **yang sama** | Sama persis |
 | `TELEGRAM_CHAT_ID` | Chat ID Anda | Chat ID **yang sama** | Sama persis |
 | `THINGSPEAK_API_KEY` | Write Key Channel 1 | Write Key **Channel 2** | **Disarankan pakai 2 Channel berbeda** (1 akun gratis ThingSpeak bisa buat hingga 4 Channel) agar pengiriman tiap 20 detik tidak saling menimpa / terkena limit 15 detik |
