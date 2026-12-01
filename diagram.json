@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "author": "Antigravity",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-pi-pico-w",
+      "id": "pico",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-lcd1602",
+      "id": "lcd1",
+      "top": -130,
+      "left": 220,
+      "attrs": {
+        "pins": "i2c"
+      }
+    },
+    {
+      "type": "wokwi-dht22",
+      "id": "dht1",
+      "top": 100,
+      "left": 250,
+      "attrs": {
+        "temperature": "25",
+        "humidity": "60"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_dht",
+      "top": 160,
+      "left": 165,
+      "rotate": 90,
+      "attrs": {
+        "value": "10000"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_red",
+      "top": -20,
+      "left": -240,
+      "attrs": {
+        "color": "red",
+        "label": "PANAS (>27C)"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_red",
+      "top": 40,
+      "left": -150,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_green",
+      "top": 70,
+      "left": -240,
+      "attrs": {
+        "color": "green",
+        "label": "AMAN (<=27C)"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_green",
+      "top": 130,
+      "left": -150,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "bz1",
+      "top": 180,
+      "left": -250,
+      "attrs": {
+        "mode": "smooth",
+        "volume": "0.8"
+      }
+    }
+  ],
+  "connections": [
+    [ "lcd1:VCC", "pico:VBUS", "red", [ "h0" ] ],
+    [ "lcd1:GND", "pico:GND.8", "black", [ "h0" ] ],
+    [ "lcd1:SDA", "pico:GP20", "blue", [ "h0" ] ],
+    [ "lcd1:SCL", "pico:GP21", "gold", [ "h0" ] ],
+
+    [ "dht1:VCC", "pico:3V3", "red", [ "v0" ] ],
+    [ "dht1:SDA", "pico:GP16", "green", [ "v0" ] ],
+    [ "dht1:GND", "pico:GND.5", "black", [ "v0" ] ],
+    [ "r_dht:1", "dht1:SDA", "green", [ "v0" ] ],
+    [ "r_dht:2", "pico:3V3", "red", [ "v0" ] ],
+
+    [ "pico:GP13", "r_red:2", "red", [ "h0" ] ],
+    [ "r_red:1", "led_red:A", "red", [ "h0" ] ],
+    [ "led_red:C", "pico:GND.4", "black", [ "v0" ] ],
+
+    [ "pico:GP14", "r_green:2", "green", [ "h0" ] ],
+    [ "r_green:1", "led_green:A", "green", [ "h0" ] ],
+    [ "led_green:C", "pico:GND.4", "black", [ "v0" ] ],
+
+    [ "pico:GP15", "bz1:2", "orange", [ "h0" ] ],
+    [ "bz1:1", "pico:GND.4", "black", [ "v0" ] ]
+  ],
+  "dependencies": {}
+}
