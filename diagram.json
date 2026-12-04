@@ -42,17 +42,36 @@
     {
       "type": "wokwi-led",
       "id": "led_red",
-      "top": -20,
+      "top": -70,
       "left": -240,
       "attrs": {
         "color": "red",
-        "label": "PANAS (>27C)"
+        "label": "BAHAYA (>30C / RH <30% or >70%)"
       }
     },
     {
       "type": "wokwi-resistor",
       "id": "r_red",
-      "top": 40,
+      "top": -15,
+      "left": -150,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_yellow",
+      "top": 20,
+      "left": -240,
+      "attrs": {
+        "color": "yellow",
+        "label": "WARNING (27.1-30C / RH 30-39% or 61-70%)"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_yellow",
+      "top": 75,
       "left": -150,
       "attrs": {
         "value": "220"
@@ -61,17 +80,17 @@
     {
       "type": "wokwi-led",
       "id": "led_green",
-      "top": 70,
+      "top": 110,
       "left": -240,
       "attrs": {
         "color": "green",
-        "label": "AMAN (<=27C)"
+        "label": "NORMAL (<=27C & RH 40-60%)"
       }
     },
     {
       "type": "wokwi-resistor",
       "id": "r_green",
-      "top": 130,
+      "top": 165,
       "left": -150,
       "attrs": {
         "value": "220"
@@ -80,7 +99,7 @@
     {
       "type": "wokwi-buzzer",
       "id": "bz1",
-      "top": 180,
+      "top": 220,
       "left": -250,
       "attrs": {
         "mode": "smooth",
@@ -103,6 +122,10 @@
     [ "pico:GP13", "r_red:2", "red", [ "h0" ] ],
     [ "r_red:1", "led_red:A", "red", [ "h0" ] ],
     [ "led_red:C", "pico:GND.4", "black", [ "v0" ] ],
+
+    [ "pico:GP12", "r_yellow:2", "gold", [ "h0" ] ],
+    [ "r_yellow:1", "led_yellow:A", "gold", [ "h0" ] ],
+    [ "led_yellow:C", "pico:GND.4", "black", [ "v0" ] ],
 
     [ "pico:GP14", "r_green:2", "green", [ "h0" ] ],
     [ "r_green:1", "led_green:A", "green", [ "h0" ] ],

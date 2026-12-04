@@ -4,17 +4,18 @@
 # ==============================================================================
 # Fitur:
 # 1. Pembacaan sensor DHT22 (Suhu & Kelembaban) di GP16
-# 2. Indikator 2 LED:
-#    - LED Hijau (GP14) menyala saat suhu aman (<= 27.0 C)
-#    - LED Merah (GP13) menyala saat suhu diatas 27.0 C
-# 3. Buzzer (GP15) berbunyi alarm singkat (~3 detik) saat suhu > 27.0 C + pesan Serial
+# 2. Indikator Traffic Light LED RYG (Red - Yellow - Green):
+#    - LED Hijau  (GP14) -> NORMAL  (Suhu <= 27.0 C dan Kelembaban 40% - 60%)
+#    - LED Kuning (GP12) -> WARNING (Suhu 27.1 - 30.0 C atau Kelembaban 30-39.9% / 60.1-70%)
+#    - LED Merah  (GP13) -> BAHAYA  (Suhu > 30.0 C atau Kelembaban < 30% / > 70%)
+# 3. Buzzer (GP15) berbunyi alarm singkat (~3 detik) saat status BAHAYA + pesan Serial
 # 4. LCD 16x2 I2C (GP20 SDA, GP21 SCL):
-#    - Aman   -> Baris 1: "Status: AMAN" | Baris 2: Suhu & Kelembaban
-#    - Bahaya -> Baris 1: Teks berjalan "PERINGATAN! Suhu diatas 27 derajat"
-#                Baris 2: Suhu & Kelembaban (tetap stabil)
-# 5. Koneksi Wi-Fi terkonfigurasi di bagian atas kode
-# 6. Kirim data berkala ke ThingSpeak (Field 1: Suhu, Field 2: Kelembaban, Field 3: Alarm)
-# 7. Kirim notifikasi peringatan otomatis ke Telegram Bot saat suhu > 27.0 C
+#    - Baris 1: Status & data real-time ("NORMAL XX°C xx%", "WARNING XX°C xx%", "BAHAYA XX°C xx%")
+#    - Baris 2: Running text standalone terus-menerus:
+#               "Created by Antigravity with Support by Atem Andakara"
+# 5. Berjalan standalone otomatis saat dinyalakan (tanpa perlu Thonny/PC, Wi-Fi non-blocking)
+# 6. Kirim data berkala ke ThingSpeak (Field 1: Suhu, Field 2: Kelembaban, Field 3: Status 0/1/2)
+# 7. Kirim notifikasi peringatan otomatis ke Telegram Bot saat status BAHAYA
 # ==============================================================================
 
 from machine import Pin, I2C, PWM
@@ -45,7 +46,7 @@ DEVICE_NAME = "Device-1"
 # 1. PENGATURAN WI-FI
 # ==============================================================================
 # Di Wokwi Simulator  : SSID = "Wokwi-GUEST", PASSWORD = ""
-# Di Pico W Fisik     : Isi SSID dan Password Wi-Fi router Anda
+# Di Pico W Fisik     : Isi SSID dan Password Wi-Fi router Anda (2.4 GHz)
 WIFI_SSID = "Wokwi-GUEST"
 WIFI_PASSWORD = ""
 
@@ -65,18 +66,42 @@ THINGSPEAK_INTERVAL_MS = 20000  # Minimal 15000 ms (15 detik) untuk akun gratis
 TELEGRAM_ENABLED = True
 TELEGRAM_BOT_TOKEN = "MASUKKAN_BOT_TOKEN_TELEGRAM"
 TELEGRAM_CHAT_ID = "MASUKKAN_CHAT_ID_TELEGRAM"
-TELEGRAM_COOLDOWN_MS = 60000    # Jeda kirim ulang peringatan jika suhu tetap > 27 C (60 detik)
-TELEGRAM_SEND_RECOVERY = True   # True = kirim info saat suhu kembali aman (<= 27 C)
+TELEGRAM_COOLDOWN_MS = 60000    # Jeda kirim ulang peringatan jika status tetap BAHAYA (60 detik)
+TELEGRAM_SEND_RECOVERY = True   # True = kirim info saat kondisi kembali pulih dari BAHAYA
 
 # ==============================================================================
-# 4. PENGATURAN SENSOR, AMBANG BATAS & PINOUT
+# 4. PENGATURAN AMBANG BATAS SUHU & KELEMBABAN, LCD & PINOUT
 # ==============================================================================
-SUHU_BATAS = 27.0               # Batas suhu aman maksimal (derajat Celsius)
-PESAN_PERINGATAN = "PERINGATAN! Suhu diatas 27 derajat"
+# Standar Suhu (°C)
+SUHU_AMAN_MAX = 27.0            # NORMAL (Hijau)  : <= 27.0 C
+SUHU_WASPADA_MAX = 30.0         # WARNING (Kuning): 27.1 - 30.0 C | BAHAYA (Merah): > 30.0 C
 
+# Standar Kelembaban Relatif (% RH) - Mengacu Permenkes No. 1077/2011 & ASHRAE
+KELEMBABAN_AMAN_MIN = 40.0      # NORMAL (Hijau)  : 40.0% - 60.0%
+KELEMBABAN_AMAN_MAX = 60.0
+KELEMBABAN_WASPADA_MIN = 30.0   # WARNING (Kuning): 30.0% - 39.9% (agak kering) atau 60.1% - 70.0% (agak lembab)
+KELEMBABAN_WASPADA_MAX = 70.0   # BAHAYA (Merah)  : < 30.0% (terlalu kering) atau > 70.0% (terlalu lembab)
+
+# Kode level Traffic Light RYG
+STATUS_NORMAL = 0               # LED Hijau
+STATUS_WARNING = 1              # LED Kuning
+STATUS_BAHAYA = 2               # LED Merah
+
+STATUS_LABEL = {
+    STATUS_NORMAL: "NORMAL",
+    STATUS_WARNING: "WARNING",
+    STATUS_BAHAYA: "BAHAYA",
+}
+
+# Teks berjalan pada LCD baris ke-2 (bawah)
+LCD_RUNNING_TEXT = "Created by Antigravity with Support by Atem Andakara"
+SCROLL_BUFFER = LCD_RUNNING_TEXT + "   "
+
+# Pinout Hardware Raspberry Pi Pico W
 PIN_DHT = 16                    # GP16 (Pin Fisik 21) -> DHT22 SDA + Resistor 10k ke 3V3
-PIN_LED_MERAH = 13              # GP13 (Pin Fisik 17) -> R 220 Ohm -> LED Merah
-PIN_LED_HIJAU = 14              # GP14 (Pin Fisik 19) -> R 220 Ohm -> LED Hijau
+PIN_LED_KUNING = 12             # GP12 (Pin Fisik 16) -> Traffic Light Kuning (Y)
+PIN_LED_MERAH = 13              # GP13 (Pin Fisik 17) -> Traffic Light Merah (R)
+PIN_LED_HIJAU = 14              # GP14 (Pin Fisik 19) -> Traffic Light Hijau (G)
 PIN_BUZZER = 15                 # GP15 (Pin Fisik 20) -> Buzzer (+) / Pin 2 Wokwi
 PIN_I2C_SDA = 20                # GP20 (Pin Fisik 26) -> LCD 16x2 I2C SDA
 PIN_I2C_SCL = 21                # GP21 (Pin Fisik 27) -> LCD 16x2 I2C SCL
@@ -87,10 +112,11 @@ BUZZER_PASSIVE = True
 
 # Interval internal (non-blocking)
 INTERVAL_BACA_DHT_MS = 2000     # Baca DHT22 setiap 2 detik
-INTERVAL_SCROLL_LCD_MS = 350    # Kecepatan geser teks peringatan pada baris 1 LCD
+INTERVAL_SCROLL_LCD_MS = 300    # Kecepatan geser teks berjalan pada baris 2 LCD
 INTERVAL_BEEP_BUZZER_MS = 250   # Pola bunyi alarm buzzer (250ms ON / 250ms OFF)
 BUZZER_WARN_DURATION_MS = 3000  # Durasi bunyi peringatan buzzer (3 detik) agar tidak bising terus
-INTERVAL_WIFI_RETRY_MS = 30000  # Coba sambung ulang Wi-Fi tiap 30 detik jika terputus
+WIFI_BOOT_WAIT_MS = 8000        # Waktu tunggu Wi-Fi saat booting (tetap menjalankan running text LCD)
+INTERVAL_WIFI_RETRY_MS = 30000  # Coba sambung ulang Wi-Fi non-blocking tiap 30 detik jika terputus
 
 
 # ==============================================================================
@@ -161,7 +187,11 @@ class I2cLcd:
 # ==============================================================================
 # INISIALISASI PERANGKAT KERAS
 # ==============================================================================
+# Tunggu singkat agar catu daya stabil saat booting standalone (adaptor/powerbank)
+time.sleep_ms(300)
+
 led_merah = Pin(PIN_LED_MERAH, Pin.OUT, value=0)
+led_kuning = Pin(PIN_LED_KUNING, Pin.OUT, value=0)
 led_hijau = Pin(PIN_LED_HIJAU, Pin.OUT, value=0)
 buzzer_pin = Pin(PIN_BUZZER, Pin.OUT, value=0)
 buzzer_pwm = None
@@ -170,17 +200,41 @@ sensor_dht = dht.DHT22(Pin(PIN_DHT, Pin.IN, Pin.PULL_UP))
 i2c = I2C(0, sda=Pin(PIN_I2C_SDA), scl=Pin(PIN_I2C_SCL), freq=100000)
 lcd = None
 
-try:
-    alamat_i2c = i2c.scan()
-    print("[I2C] Perangkat terdeteksi:", [hex(a) for a in alamat_i2c])
-    for addr in (0x27, 0x3F):
-        if addr in alamat_i2c:
-            lcd = I2cLcd(i2c, addr)
-            break
-    if lcd is None and alamat_i2c:
-        lcd = I2cLcd(i2c, alamat_i2c[0])
-except Exception as err:
-    print("[LCD] Gagal inisialisasi:", err)
+
+def init_lcd():
+    """Inisialisasi atau re-inisialisasi LCD 16x2 I2C secara aman."""
+    global lcd
+    try:
+        alamat_i2c = i2c.scan()
+        print("[I2C] Perangkat terdeteksi:", [hex(a) for a in alamat_i2c])
+        for addr in (0x27, 0x3F):
+            if addr in alamat_i2c:
+                lcd = I2cLcd(i2c, addr)
+                return True
+        if alamat_i2c:
+            lcd = I2cLcd(i2c, alamat_i2c[0])
+            return True
+    except Exception as err:
+        print("[LCD] Gagal inisialisasi:", err)
+    lcd = None
+    return False
+
+
+init_lcd()
+
+
+def set_traffic_light(level):
+    """Menyalakan tepat 1 LED Traffic Light RYG sesuai level kondisi."""
+    led_hijau.value(1 if level == STATUS_NORMAL else 0)
+    led_kuning.value(1 if level == STATUS_WARNING else 0)
+    led_merah.value(1 if level == STATUS_BAHAYA else 0)
+
+
+def matikan_semua_led():
+    """Mematikan seluruh LED Traffic Light RYG."""
+    led_hijau.value(0)
+    led_kuning.value(0)
+    led_merah.value(0)
 
 
 def set_buzzer(aktif, freq=2400, lepas_pwm=False):
@@ -204,63 +258,97 @@ def set_buzzer(aktif, freq=2400, lepas_pwm=False):
 
 
 def tampilkan_lcd(baris1, baris2):
+    global lcd
+    if lcd is None:
+        init_lcd()
     if lcd is not None:
         try:
             lcd.write_lines(baris1, baris2)
         except Exception as err:
             print("[LCD] Gagal menulis:", err)
+            lcd = None
 
 
 def uji_awal_perangkat():
-    """Uji singkat LED dan buzzer saat booting untuk verifikasi wiring."""
-    led_hijau.value(1)
-    led_merah.value(1)
+    """Uji berurutan Traffic Light R-Y-G dan buzzer saat booting untuk verifikasi wiring."""
+    matikan_semua_led()
+    for led in (led_merah, led_kuning, led_hijau):
+        led.value(1)
+        time.sleep_ms(140)
+        led.value(0)
     set_buzzer(True, 2000)
     time.sleep_ms(120)
     set_buzzer(False, lepas_pwm=True)
-    led_hijau.value(0)
-    led_merah.value(0)
 
 
 # ==============================================================================
-# JARINGAN WI-FI, THINGSPEAK & TELEGRAM
+# EVALUASI KONDISI SUHU & KELEMBABAN (TRAFFIC LIGHT RYG)
+# ==============================================================================
+def evaluasi_kondisi(suhu, kelembaban):
+    """
+    Menentukan level Traffic Light (NORMAL=0, WARNING=1, BAHAYA=2) dan alasannya
+    berdasarkan kombinasi suhu dan kelembaban relatif (% RH).
+    """
+    alasan_bahaya = []
+    if suhu > SUHU_WASPADA_MAX:
+        alasan_bahaya.append("Suhu > {:.1f}C".format(SUHU_WASPADA_MAX))
+    if kelembaban < KELEMBABAN_WASPADA_MIN:
+        alasan_bahaya.append("Lembab < {:.0f}% (Kering)".format(KELEMBABAN_WASPADA_MIN))
+    elif kelembaban > KELEMBABAN_WASPADA_MAX:
+        alasan_bahaya.append("Lembab > {:.0f}% (Basah)".format(KELEMBABAN_WASPADA_MAX))
+
+    if alasan_bahaya:
+        return STATUS_BAHAYA, ", ".join(alasan_bahaya)
+
+    alasan_warning = []
+    if suhu > SUHU_AMAN_MAX:
+        alasan_warning.append("Suhu {:.1f}-{:.1f}C".format(SUHU_AMAN_MAX, SUHU_WASPADA_MAX))
+    if kelembaban < KELEMBABAN_AMAN_MIN:
+        alasan_warning.append("Lembab {:.0f}-{:.0f}% (Agak Kering)".format(
+            KELEMBABAN_WASPADA_MIN, KELEMBABAN_AMAN_MIN
+        ))
+    elif kelembaban > KELEMBABAN_AMAN_MAX:
+        alasan_warning.append("Lembab {:.0f}-{:.0f}% (Agak Lembab)".format(
+            KELEMBABAN_AMAN_MAX, KELEMBABAN_WASPADA_MAX
+        ))
+
+    if alasan_warning:
+        return STATUS_WARNING, ", ".join(alasan_warning)
+
+    return STATUS_NORMAL, "Suhu & Kelembaban Ideal"
+
+
+# ==============================================================================
+# JARINGAN WI-FI, THINGSPEAK & TELEGRAM (NON-BLOCKING UNTUK STANDALONE)
 # ==============================================================================
 wlan = network.WLAN(network.STA_IF)
 
 
-def konek_wifi(timeout_detik=15):
-    """Menghubungkan Raspberry Pi Pico W ke Wi-Fi."""
+def mulai_konek_wifi_nonblocking():
+    """Memulai koneksi Wi-Fi secara non-blocking agar LCD running text tetap halus."""
     if not WIFI_SSID:
-        print("[Wi-Fi] WIFI_SSID masih kosong, berjalan dalam mode offline.")
         return False
-
-    wlan.active(True)
     try:
-        # Matikan mode hemat daya CYW43 agar koneksi lebih stabil di Pico W fisik
-        wlan.config(pm=0xA11140)
-    except Exception:
-        pass
+        wlan.active(True)
+        try:
+            # Matikan mode hemat daya CYW43 agar koneksi lebih stabil di Pico W fisik
+            wlan.config(pm=0xA11140)
+        except Exception:
+            pass
 
-    if wlan.isconnected():
+        if wlan.isconnected():
+            return True
+
+        try:
+            wlan.disconnect()
+        except Exception:
+            pass
+        wlan.connect(WIFI_SSID, WIFI_PASSWORD)
+        print("[Wi-Fi] Memulai koneksi ke '{}'...".format(WIFI_SSID))
         return True
-
-    print("[Wi-Fi] Menghubungkan ke '{}'...".format(WIFI_SSID), end="")
-    wlan.connect(WIFI_SSID, WIFI_PASSWORD)
-
-    mulai = time.ticks_ms()
-    while not wlan.isconnected():
-        if time.ticks_diff(time.ticks_ms(), mulai) >= timeout_detik * 1000:
-            break
-        print(".", end="")
-        time.sleep_ms(500)
-
-    print("")
-    if wlan.isconnected():
-        print("[Wi-Fi] Terhubung! Konfigurasi IP:", wlan.ifconfig())
-        return True
-
-    print("[Wi-Fi] Gagal terhubung dalam {} detik (Mode Lokal tetap berjalan).".format(timeout_detik))
-    return False
+    except Exception as err:
+        print("[Wi-Fi] Error saat memulai koneksi:", err)
+        return False
 
 
 def _http_get(url):
@@ -269,7 +357,7 @@ def _http_get(url):
     resp = None
     try:
         try:
-            resp = urequests.get(url, timeout=8)
+            resp = urequests.get(url, timeout=6)
         except TypeError:
             resp = urequests.get(url)
         status = resp.status_code
@@ -289,7 +377,7 @@ def _http_post_json(url, payload):
     headers = {"Content-Type": "application/json"}
     try:
         try:
-            resp = urequests.post(url, data=body_bytes, headers=headers, timeout=8)
+            resp = urequests.post(url, data=body_bytes, headers=headers, timeout=6)
         except TypeError:
             resp = urequests.post(url, data=body_bytes, headers=headers)
         status = resp.status_code
@@ -315,23 +403,22 @@ def telegram_siap():
     )
 
 
-def kirim_thingspeak(suhu, kelembaban, status_bahaya):
-    """Mengirim suhu, kelembaban, dan status alarm ke ThingSpeak."""
+def kirim_thingspeak(suhu, kelembaban, status_level):
+    """Mengirim suhu, kelembaban, dan level traffic light (0/1/2) ke ThingSpeak."""
     if not thingspeak_siap():
         return False
     if not wlan.isconnected():
         print("[ThingSpeak] Dilewati: Wi-Fi belum terhubung.")
         return False
 
-    alarm_num = 1 if status_bahaya else 0
     url = "{}?api_key={}&field1={:.1f}&field2={:.1f}&field3={}".format(
-        THINGSPEAK_URL, THINGSPEAK_API_KEY.strip(), suhu, kelembaban, alarm_num
+        THINGSPEAK_URL, THINGSPEAK_API_KEY.strip(), suhu, kelembaban, status_level
     )
     try:
         status, text = _http_get(url)
         if status == 200 and text.strip() != "0":
-            print("[ThingSpeak] Terkirim (Entry ID: {}) -> Suhu: {:.1f} C | Lembab: {:.1f} % | Alarm: {}".format(
-                text.strip(), suhu, kelembaban, alarm_num
+            print("[ThingSpeak] Terkirim (Entry ID: {}) -> Suhu: {:.1f} C | Lembab: {:.1f} % | Level: {}".format(
+                text.strip(), suhu, kelembaban, status_level
             ))
             return True
         print("[ThingSpeak] Gagal / Rate limit (HTTP {}, Resp: {})".format(status, text.strip()))
@@ -367,24 +454,48 @@ def kirim_telegram(pesan):
 # ==============================================================================
 # PEMFORMATAN TAMPILAN LCD 16x2
 # ==============================================================================
-SCROLL_BUFFER = PESAN_PERINGATAN + "   "
-
-
-def format_baris_sensor(suhu, kelembaban):
-    """Memformat suhu & kelembaban agar selalu muat di 16 kolom LCD baris ke-2."""
-    # Gunakan 0xDF (\xdf) untuk simbol derajat pada HD44780 A00 (termasuk Wokwi LCD1602)
-    teks = "S:{:.1f}\xdfC K:{:.1f}%".format(suhu, kelembaban)
+def format_baris_status(level, suhu, kelembaban):
+    """
+    Memformat baris ke-1 LCD (maks 16 kolom):
+    - Hijau  : NORMAL XX°C xx%
+    - Kuning : WARNING XX°C xx%
+    - Merah  : BAHAYA XX°C xx%
+    """
+    label = STATUS_LABEL.get(level, "STATUS")
+    s_int = int(round(suhu))
+    k_int = int(round(kelembaban))
+    # Gunakan 0xDF (\xdf) untuk simbol derajat pada karakter ROM HD44780 A00
+    teks = "{} {}\xdfC {}%".format(label, s_int, k_int)
     if len(teks) > 16:
-        teks = "S:{:.1f}\xdfC K:{:.0f}%".format(suhu, kelembaban)
+        teks = "{} {}\xdfC{}%".format(label, s_int, k_int)
+    if len(teks) > 16:
+        teks = "{}{}C{}%".format(label, s_int, k_int)
     return teks
 
 
-def teks_scroll_peringatan(offset):
-    """Mengambil potongan 16 karakter untuk teks berjalan pada baris ke-1 LCD."""
+def teks_scroll_bawah(offset):
+    """Mengambil potongan 16 karakter untuk teks berjalan pada baris ke-2 LCD."""
     panjang = len(SCROLL_BUFFER)
     ganda = SCROLL_BUFFER + SCROLL_BUFFER
     mulai = offset % panjang
     return ganda[mulai : mulai + 16]
+
+
+def jeda_dengan_scroll(durasi_ms, baris1, scroll_offset, berhenti_jika=None):
+    """Menunggu durasi_ms (atau hingga berhenti_jika() True) sambil terus menggeser baris 2 LCD."""
+    mulai = time.ticks_ms()
+    terakhir_scroll = mulai
+    tampilkan_lcd(baris1, teks_scroll_bawah(scroll_offset))
+    while time.ticks_diff(time.ticks_ms(), mulai) < durasi_ms:
+        if berhenti_jika is not None and berhenti_jika():
+            break
+        sekarang = time.ticks_ms()
+        if time.ticks_diff(sekarang, terakhir_scroll) >= INTERVAL_SCROLL_LCD_MS:
+            terakhir_scroll = sekarang
+            scroll_offset = (scroll_offset + 1) % len(SCROLL_BUFFER)
+            tampilkan_lcd(baris1, teks_scroll_bawah(scroll_offset))
+        time.sleep_ms(40)
+    return scroll_offset
 
 
 # ==============================================================================
@@ -392,9 +503,19 @@ def teks_scroll_peringatan(offset):
 # ==============================================================================
 def main():
     print("============================================================")
-    print(" SISTEM MONITORING SUHU & KELEMBABAN DHT22 (PI PICO W)")
+    print(" MONITORING SUHU & KELEMBABAN DHT22 - TRAFFIC LIGHT RYG")
     print(" Perangkat : {}".format(DEVICE_NAME))
-    print(" Batas Aman: <= {:.1f} C | Peringatan: > {:.1f} C".format(SUHU_BATAS, SUHU_BATAS))
+    print(" NORMAL  (Hijau) : Suhu <= {:.1f} C & Lembab {:.0f}-{:.0f}%".format(
+        SUHU_AMAN_MAX, KELEMBABAN_AMAN_MIN, KELEMBABAN_AMAN_MAX
+    ))
+    print(" WARNING (Kuning): Suhu {:.1f}-{:.1f} C / Lembab {:.0f}-{:.0f}% atau {:.0f}-{:.0f}%".format(
+        SUHU_AMAN_MAX + 0.1, SUHU_WASPADA_MAX,
+        KELEMBABAN_WASPADA_MIN, KELEMBABAN_AMAN_MIN - 1,
+        KELEMBABAN_AMAN_MAX + 1, KELEMBABAN_WASPADA_MAX
+    ))
+    print(" BAHAYA  (Merah) : Suhu > {:.1f} C / Lembab < {:.0f}% atau > {:.0f}%".format(
+        SUHU_WASPADA_MAX, KELEMBABAN_WASPADA_MIN, KELEMBABAN_WASPADA_MAX
+    ))
     print("============================================================")
 
     if not thingspeak_siap():
@@ -403,25 +524,34 @@ def main():
         print("[Info] Telegram belum dikonfigurasi (isi TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID di main.py).")
 
     uji_awal_perangkat()
-    tampilkan_lcd("Monitor DHT22", "Konek Wi-Fi...")
 
-    if konek_wifi(timeout_detik=15):
-        ip_addr = wlan.ifconfig()[0]
-        tampilkan_lcd("Wi-Fi Terhubung!", ip_addr)
-        time.sleep_ms(1500)
+    scroll_offset = 0
+    if mulai_konek_wifi_nonblocking():
+        scroll_offset = jeda_dengan_scroll(
+            WIFI_BOOT_WAIT_MS, "Konek Wi-Fi...", scroll_offset, berhenti_jika=wlan.isconnected
+        )
+
+        if wlan.isconnected():
+            ip_addr = wlan.ifconfig()[0]
+            print("[Wi-Fi] Terhubung! Konfigurasi IP:", wlan.ifconfig())
+            scroll_offset = jeda_dengan_scroll(1200, ip_addr, scroll_offset)
+        else:
+            print("[Wi-Fi] Belum terhubung saat boot (Mode Standalone tetap berjalan).")
+            scroll_offset = jeda_dengan_scroll(1000, "Mode Standalone", scroll_offset)
     else:
-        tampilkan_lcd("Wi-Fi Gagal!", "Mode Lokal Aktif")
-        time.sleep_ms(1500)
+        print("[Wi-Fi] WIFI_SSID kosong, berjalan dalam Mode Standalone.")
+        scroll_offset = jeda_dengan_scroll(1000, "Mode Standalone", scroll_offset)
 
-    # Tunggu sebentar agar sensor DHT22 siap memberi pembacaan pertama yang valid
-    tampilkan_lcd("Membaca DHT22...", "Mohon tunggu...")
-    time.sleep_ms(1500)
+    # Tunggu sebentar agar DHT22 siap sambil tetap menggulir running text baris 2
+    scroll_offset = jeda_dengan_scroll(1200, "Membaca DHT22...", scroll_offset)
 
     suhu = None
     kelembaban = None
-    status_bahaya = False
-    status_bahaya_sebelumnya = False
-    scroll_offset = 0
+    status_level = STATUS_NORMAL
+    status_sebelumnya = STATUS_NORMAL
+    alasan_status = "Menunggu data"
+    baris1_aktif = "Membaca DHT22..."
+
     buzzer_state = False
     buzzer_warn_active = False
     buzzer_warn_start_ms = None
@@ -438,12 +568,11 @@ def main():
     while True:
         sekarang = time.ticks_ms()
 
-        # 1. Coba sambung ulang Wi-Fi secara berkala jika terputus
-        if not wlan.isconnected() and time.ticks_diff(sekarang, last_wifi_retry_ms) >= INTERVAL_WIFI_RETRY_MS:
-            last_wifi_retry_ms = sekarang
-            set_buzzer(False)
-            konek_wifi(timeout_detik=8)
-            sekarang = time.ticks_ms()
+        # 1. Reconnect Wi-Fi non-blocking (tidak pernah membekukan running text LCD)
+        if WIFI_SSID and not wlan.isconnected():
+            if time.ticks_diff(sekarang, last_wifi_retry_ms) >= INTERVAL_WIFI_RETRY_MS:
+                last_wifi_retry_ms = sekarang
+                mulai_konek_wifi_nonblocking()
 
         # 2. Baca sensor DHT22 setiap 2 detik
         if last_dht_ms is None or time.ticks_diff(sekarang, last_dht_ms) >= INTERVAL_BACA_DHT_MS:
@@ -453,68 +582,74 @@ def main():
                 suhu = sensor_dht.temperature()
                 kelembaban = sensor_dht.humidity()
 
-                status_bahaya_sebelumnya = status_bahaya
-                status_bahaya = suhu > SUHU_BATAS
+                status_sebelumnya = status_level
+                status_level, alasan_status = evaluasi_kondisi(suhu, kelembaban)
 
-                # Kontrol LED & Buzzer langsung (respons cepat sebelum proses jaringan)
-                if status_bahaya:
-                    led_merah.value(1)
-                    led_hijau.value(0)
-                    if not status_bahaya_sebelumnya:
-                        scroll_offset = 0
+                # Kontrol Traffic Light RYG & Buzzer langsung
+                set_traffic_light(status_level)
+
+                if status_level == STATUS_BAHAYA:
+                    if status_sebelumnya != STATUS_BAHAYA:
                         buzzer_warn_active = True
                         buzzer_warn_start_ms = None
                         buzzer_state = False
-                    print("[ALARM] {} | Suhu: {:.1f} C | Kelembaban: {:.1f} %".format(
-                        PESAN_PERINGATAN, suhu, kelembaban
+                    print("[BAHAYA] Suhu: {:.1f} C | Lembab: {:.1f} % | {}".format(
+                        suhu, kelembaban, alasan_status
                     ))
                 else:
-                    led_hijau.value(1)
-                    led_merah.value(0)
                     buzzer_warn_active = False
                     buzzer_warn_start_ms = None
                     buzzer_state = False
                     set_buzzer(False, lepas_pwm=True)
-                    print("[AMAN] Suhu: {:.1f} C | Kelembaban: {:.1f} %".format(suhu, kelembaban))
+                    tag = STATUS_LABEL[status_level]
+                    print("[{}] Suhu: {:.1f} C | Lembab: {:.1f} % | {}".format(
+                        tag, suhu, kelembaban, alasan_status
+                    ))
 
-                # Perbarui LCD segera
-                baris2 = format_baris_sensor(suhu, kelembaban)
-                if status_bahaya:
-                    baris1 = teks_scroll_peringatan(scroll_offset)
-                else:
-                    baris1 = "Status: AMAN"
-                tampilkan_lcd(baris1, baris2)
+                # Perbarui baris 1 LCD segera; baris 2 tetap running text
+                baris1_aktif = format_baris_status(status_level, suhu, kelembaban)
+                tampilkan_lcd(baris1_aktif, teks_scroll_bawah(scroll_offset))
 
-                # Kirim notifikasi Telegram saat suhu > 27 C (segera saat transisi atau setelah cooldown)
-                if status_bahaya:
+                # Notifikasi Telegram saat status BAHAYA (Merah)
+                if status_level == STATUS_BAHAYA:
                     perlu_kirim_tg = (
-                        not status_bahaya_sebelumnya
+                        status_sebelumnya != STATUS_BAHAYA
                         or last_tg_attempt_ms is None
                         or time.ticks_diff(sekarang, last_tg_attempt_ms) >= tg_next_wait_ms
                     )
                     if perlu_kirim_tg and telegram_siap():
-                        set_buzzer(False)  # Jeda buzzer agar tidak macet menyala saat request jaringan
+                        set_buzzer(False)
                         pesan_tg = (
-                            "[{}] PERINGATAN! Suhu diatas 27 derajat\n"
+                            "[{}] BAHAYA! Kondisi Lingkungan Melebihi Batas\n"
                             "Perangkat     : {}\n"
-                            "Suhu saat ini : {:.1f} C\n"
-                            "Kelembaban    : {:.1f} %\n"
-                            "Batas aman    : <= {:.1f} C\n"
-                            "Status        : LED MERAH & Alarm Peringatan AKTIF"
-                        ).format(DEVICE_NAME, DEVICE_NAME, suhu, kelembaban, SUHU_BATAS)
+                            "Suhu saat ini : {:.1f} C (Normal <= {:.1f} C)\n"
+                            "Kelembaban    : {:.1f} % (Ideal {:.0f}-{:.0f} %)\n"
+                            "Penyebab      : {}\n"
+                            "Status        : LED MERAH (BAHAYA) & Alarm AKTIF"
+                        ).format(
+                            DEVICE_NAME, DEVICE_NAME,
+                            suhu, SUHU_AMAN_MAX,
+                            kelembaban, KELEMBABAN_AMAN_MIN, KELEMBABAN_AMAN_MAX,
+                            alasan_status,
+                        )
                         sukses_tg = kirim_telegram(pesan_tg)
                         sekarang = time.ticks_ms()
                         last_tg_attempt_ms = sekarang
                         tg_next_wait_ms = TELEGRAM_COOLDOWN_MS if sukses_tg else 15000
-                elif status_bahaya_sebelumnya and TELEGRAM_SEND_RECOVERY:
+                elif status_sebelumnya == STATUS_BAHAYA and TELEGRAM_SEND_RECOVERY:
                     if telegram_siap():
+                        warna_aktif = "HIJAU (NORMAL)" if status_level == STATUS_NORMAL else "KUNING (WARNING)"
                         pesan_pulih = (
-                            "[{}] INFO: Suhu kembali AMAN\n"
+                            "[{}] INFO: Kondisi Kembali {}\n"
                             "Perangkat     : {}\n"
                             "Suhu saat ini : {:.1f} C\n"
                             "Kelembaban    : {:.1f} %\n"
-                            "Status        : LED HIJAU AKTIF"
-                        ).format(DEVICE_NAME, DEVICE_NAME, suhu, kelembaban)
+                            "Keterangan    : {}\n"
+                            "Status        : LED {} AKTIF"
+                        ).format(
+                            DEVICE_NAME, STATUS_LABEL[status_level],
+                            DEVICE_NAME, suhu, kelembaban, alasan_status, warna_aktif
+                        )
                         kirim_telegram(pesan_pulih)
                         sekarang = time.ticks_ms()
                     last_tg_attempt_ms = None
@@ -523,17 +658,17 @@ def main():
             except Exception as err:
                 print("[DHT22] Gagal membaca sensor:", err)
                 if suhu is None:
-                    tampilkan_lcd("Error Sensor!", "Cek Kabel DHT22")
+                    baris1_aktif = "Error DHT22!"
+                    tampilkan_lcd(baris1_aktif, teks_scroll_bawah(scroll_offset))
 
-        # 3. Animasi teks berjalan LCD baris 1 saat kondisi peringatan (> 27 C)
-        if status_bahaya and suhu is not None:
-            if time.ticks_diff(sekarang, last_scroll_ms) >= INTERVAL_SCROLL_LCD_MS:
-                last_scroll_ms = sekarang
-                scroll_offset = (scroll_offset + 1) % len(SCROLL_BUFFER)
-                tampilkan_lcd(teks_scroll_peringatan(scroll_offset), format_baris_sensor(suhu, kelembaban))
+        # 3. Running text LCD baris 2 terus berjalan halus dalam kondisi apa pun
+        if time.ticks_diff(sekarang, last_scroll_ms) >= INTERVAL_SCROLL_LCD_MS:
+            last_scroll_ms = sekarang
+            scroll_offset = (scroll_offset + 1) % len(SCROLL_BUFFER)
+            tampilkan_lcd(baris1_aktif, teks_scroll_bawah(scroll_offset))
 
-        # 4. Pola bunyi putus-putus buzzer maksimal 3 detik saat peringatan baru aktif
-        if status_bahaya and buzzer_warn_active:
+        # 4. Pola bunyi putus-putus buzzer maksimal 3 detik saat status BAHAYA baru aktif
+        if status_level == STATUS_BAHAYA and buzzer_warn_active:
             if buzzer_warn_start_ms is None:
                 buzzer_warn_start_ms = sekarang
                 last_beep_ms = sekarang
@@ -543,7 +678,7 @@ def main():
                 buzzer_warn_active = False
                 buzzer_state = False
                 set_buzzer(False, lepas_pwm=True)
-                print("[BUZZER] Peringatan suara selesai (3 detik), LED & LCD tetap aktif.")
+                print("[BUZZER] Peringatan suara selesai (3 detik), LED Merah & LCD tetap aktif.")
             elif time.ticks_diff(sekarang, last_beep_ms) >= INTERVAL_BEEP_BUZZER_MS:
                 last_beep_ms = sekarang
                 buzzer_state = not buzzer_state
@@ -553,10 +688,17 @@ def main():
         if suhu is not None and (last_ts_ms is None or time.ticks_diff(sekarang, last_ts_ms) >= THINGSPEAK_INTERVAL_MS):
             last_ts_ms = sekarang
             set_buzzer(False)
-            kirim_thingspeak(suhu, kelembaban, status_bahaya)
+            kirim_thingspeak(suhu, kelembaban, status_level)
 
         time.sleep_ms(40)
 
 
 if __name__ == "__main__":
-    main()
+    while True:
+        try:
+            main()
+        except Exception as fatal_err:
+            # Pengaman agar perangkat standalone otomatis pulih jika terjadi error tak terduga
+            print("[SISTEM] Error tak terduga, restart loop dalam 3 detik:", fatal_err)
+            set_buzzer(False, lepas_pwm=True)
+            time.sleep_ms(3000)

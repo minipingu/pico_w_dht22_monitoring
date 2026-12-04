@@ -1,28 +1,46 @@
-# Monitoring Suhu & Kelembaban DHT22 — Raspberry Pi Pico W (Wokwi, ThingSpeak & Telegram)
+# Monitoring Suhu & Kelembaban DHT22 — Raspberry Pi Pico W (Traffic Light RYG, Wokwi, ThingSpeak & Telegram)
 
-Proyek IoT pemantau suhu dan kelembaban berbasis **Raspberry Pi Pico W (MicroPython)** yang dapat langsung dijalankan di **Wokwi Simulator** maupun diunggah ke perangkat **Raspberry Pi Pico W fisik**.
+Proyek IoT pemantau suhu dan kelembaban berbasis **Raspberry Pi Pico W (MicroPython)** dengan indikator **Traffic Light LED RYG (Red - Yellow - Green)** yang dapat langsung dijalankan di **Wokwi Simulator** maupun diunggah ke perangkat **Raspberry Pi Pico W fisik** untuk berjalan secara *standalone* otomatis tanpa Thonny.
 
 ## Daftar Fitur
 
-- **Pembacaan Sensor DHT22** secara real-time setiap 2 detik (suhu dalam °C dan kelembaban dalam %).
-- **Indikator 2 LED Status:**
-  - **LED Hijau (GP14)** menyala saat kondisi suhu **aman** (`<= 27.0 °C`).
-  - **LED Merah (GP13)** menyala saat suhu **di atas batas** (`> 27.0 °C`).
-- **Alarm Buzzer (GP15):** Berbunyi nada peringatan putus-putus selama **3 detik** saat suhu baru melewati `27.0 °C` (lalu otomatis diam agar tidak mengganggu, sementara LED Merah & LCD tetap siaga) dan mencetak pesan `PERINGATAN! Suhu diatas 27 derajat` pada Serial Monitor.
-- **Tampilan LCD 16x2 I2C (GP20/GP21):**
-  - Saat aman (`<= 27.0 °C`): Baris 1 menampilkan `Status: AMAN`, Baris 2 menampilkan suhu dan kelembaban (`S:25.0°C K:60.0%`).
-  - Saat bahaya (`> 27.0 °C`): Baris 1 menampilkan teks berjalan `PERINGATAN! Suhu diatas 27 derajat`, sementara Baris 2 tetap stabil menampilkan suhu dan kelembaban terkini.
-- **Koneksi Wi-Fi Terkonfigurasi:** Mudah diubah di bagian atas `main.py` (`Wokwi-GUEST` untuk simulasi atau Wi-Fi rumah/kantor untuk Pico W fisik).
-- **Integrasi ThingSpeak:** Mengirim suhu (`field1`), kelembaban (`field2`), dan status bahaya (`field3`) secara berkala setiap 20 detik, siap dipantau lewat widget bawaan ThingSpeak.
-- **Notifikasi Telegram Bot:** Mengirim pesan peringatan otomatis ke Telegram saat suhu melewati `27.0 °C` (beserta jeda anti-spam 60 detik, pesan pemulihan saat suhu kembali aman, dan identitas nama perangkat / *device name* via `DEVICE_NAME` untuk pemakaian 2 device atau lebih dengan 1 bot Telegram).
+- **Pembacaan Sensor DHT22 (`GP16`)** secara real-time setiap 2 detik (suhu dalam °C dan kelembaban dalam %).
+- **Indikator Traffic Light LED RYG (3 Level Kondisi):**
+  - **LED Hijau (`GP14`) — `NORMAL`:** Suhu `<= 27.0 °C` **dan** Kelembaban ideal `40% – 60%`.
+  - **LED Kuning (`GP12`) — `WARNING`:** Suhu `27.1 – 30.0 °C` **atau** Kelembaban `30% – 39.9%` (agak kering) / `60.1% – 70%` (agak lembab).
+  - **LED Merah (`GP13`) — `BAHAYA`:** Suhu `> 30.0 °C` **atau** Kelembaban `< 30%` (terlalu kering) / `> 70%` (terlalu lembab).
+- **Alarm Buzzer (`GP15`):** Berbunyi nada peringatan putus-putus selama **3 detik** saat status baru memasuki kondisi **BAHAYA** (LED Merah), lalu otomatis diam agar tidak mengganggu sementara LED Merah & LCD tetap siaga, serta mencetak status lengkap pada Serial Monitor.
+- **Tampilan LCD 16x2 I2C (`GP20`/`GP21`):**
+  - **Baris 1 (Atas):** Menampilkan status Traffic Light beserta nilai suhu & kelembaban terkini:
+    - Hijau: `NORMAL 25°C 60%`
+    - Kuning: `WARNING 28°C 60%`
+    - Merah: `BAHAYA 31°C 75%`
+  - **Baris 2 (Bawah):** Menampilkan *running text* (teks berjalan) terus-menerus: `Created by Antigravity with Support by Atem Andakara` — tetap berjalan halus secara *standalone* (tanpa harus di-run di Thonny, dengan koneksi Wi-Fi *non-blocking*).
+- **Koneksi Wi-Fi Terkonfigurasi & Non-Blocking:** Mudah diubah di bagian atas `main.py` (`Wokwi-GUEST` untuk simulasi atau Wi-Fi 2.4 GHz untuk Pico W fisik), tanpa membekukan tampilan LCD saat router belum terhubung.
+- **Integrasi ThingSpeak:** Mengirim suhu (`field1`), kelembaban (`field2`), dan level status Traffic Light (`field3`: `0=NORMAL`, `1=WARNING`, `2=BAHAYA`) secara berkala setiap 20 detik, siap dipantau lewat widget bawaan ThingSpeak.
+- **Notifikasi Telegram Bot:** Mengirim pesan peringatan otomatis ke Telegram saat status **BAHAYA** lengkap dengan penyebabnya (beserta jeda anti-spam 60 detik, pesan pemulihan saat kembali ke `NORMAL` / `WARNING`, dan identitas `DEVICE_NAME` untuk multi-perangkat).
 - **Mandiri Tanpa Library Tambahan:** Driver LCD 16x2 I2C sudah tertanam langsung di dalam [main.py](main.py), cukup 1 file kode saja.
+
+---
+
+## Standar Ambang Batas Suhu & Kelembaban
+
+Penentuan standar kelembaban mengikuti pedoman kualitas udara dalam ruang **Permenkes RI No. 1077/2011** dan standar **ASHRAE** (kelembaban relatif ideal **40% – 60% RH** untuk kesehatan ruangan maupun keamanan perangkat elektronik):
+
+| Level / Lampu | Kondisi Suhu (°C) | Kondisi Kelembaban (% RH) | Tampilan Baris 1 LCD | Buzzer & Telegram |
+| :--- | :--- | :--- | :--- | :--- |
+| **Hijau (`NORMAL`)** | `<= 27.0 °C` | `40% – 60%` *(keduanya harus terpenuhi)* | `NORMAL XX°C xx%` | Mati / Diam |
+| **Kuning (`WARNING`)** | `27.1 – 30.0 °C` | `30% – 39.9%` *(agak kering)* atau `60.1% – 70%` *(agak lembab)* | `WARNING XX°C xx%` | Diam *(indikator visual)* |
+| **Merah (`BAHAYA`)** | `> 30.0 °C` | `< 30%` *(terlalu kering / risiko statis)* atau `> 70%` *(terlalu lembab / risiko jamur & kondensasi)* | `BAHAYA XX°C xx%` | Buzzer 3 detik + Telegram |
+
+> **Aturan Prioritas:** Jika salah satu parameter (suhu **atau** kelembaban) masuk kategori lebih tinggi, status otomatis mengikuti kondisi terberat (misalnya suhu `25 °C` tetapi kelembaban `75%`, maka lampu **Merah / BAHAYA** langsung aktif).
 
 ---
 
 ## 1. Struktur Berkas Proyek
 
-- [diagram.json](diagram.json) — Skema rangkaian komponen untuk simulator Wokwi (`board-pi-pico-w`).
-- [main.py](main.py) — Program utama MicroPython (berjalan otomatis di Pico W saat dinyalakan).
+- [diagram.json](diagram.json) — Skema rangkaian komponen untuk simulator Wokwi (`board-pi-pico-w`) dengan 3 LED Traffic Light RYG.
+- [main.py](main.py) — Program utama MicroPython (berjalan otomatis secara *standalone* di Pico W saat dinyalakan).
 - [wokwi.toml](wokwi.toml) — Konfigurasi Wokwi untuk VS Code (menunjuk ke `firmware.uf2` & port `rfc2217`).
 - [firmware.uf2](firmware.uf2) — Firmware resmi MicroPython v1.29.0 untuk Raspberry Pi Pico W.
 - [wiring_diagram.png](wiring_diagram.png) — Gambar skema wiring lengkap.
@@ -42,27 +60,36 @@ Proyek IoT pemantau suhu dan kelembaban berbasis **Raspberry Pi Pico W (MicroPyt
 | **DHT22** | `SDA` (Data) | **Pin 21** | `GP16` | Hijau | Jalur data sensor |
 | **DHT22** | `NC` | - | - | - | Tidak disambung |
 | **DHT22** | `GND` | **Pin 23** | `GND.5` | Hitam / Abu | Jalur ground sensor |
-| **Resistor R3 (10 kΩ)** | Kaki 1 & Kaki 2 | Pin 21 ↔ Pin 36 | `GP16` ↔ `3V3` | Hijau / Merah | Resistor pull-up antara `SDA` dan `VCC` DHT22 |
+| **Resistor R4 (10 kΩ)** | Kaki 1 & Kaki 2 | Pin 21 ↔ Pin 36 | `GP16` ↔ `3V3` | Hijau / Merah | Resistor pull-up antara `SDA` dan `VCC` DHT22 |
 | **LCD 16x2 I2C** | `VCC` | **Pin 40** | `VBUS (5V)` | Merah | Daya 5V dari USB agar kontras & backlight cerah |
 | **LCD 16x2 I2C** | `GND` | **Pin 38** | `GND.8` | Hitam / Abu | Jalur ground LCD |
 | **LCD 16x2 I2C** | `SDA` | **Pin 26** | `GP20` | Biru | Jalur Data `I2C0 SDA` |
 | **LCD 16x2 I2C** | `SCL` | **Pin 27** | `GP21` | Kuning / Emas | Jalur Clock `I2C0 SCL` |
-| **LED Merah** + **R1 (220 Ω)** | `A` (+ Anoda) | **Pin 17** | `GP13` | Merah | Menyala saat suhu `> 27.0 °C` |
-| **LED Merah** | `C` (- Katoda) | **Pin 18** | `GND.4` | Hitam / Abu | Ground LED Merah |
-| **LED Hijau** + **R2 (220 Ω)** | `A` (+ Anoda) | **Pin 19** | `GP14` | Hijau | Menyala saat suhu aman (`<= 27.0 °C`) |
-| **LED Hijau** | `C` (- Katoda) | **Pin 18** | `GND.4` | Hitam / Abu | Ground LED Hijau |
-| **Buzzer Piezo** | `Pin 2` (+ / Merah) | **Pin 20** | `GP15` | Oranye | Sinyal PWM alarm (`2400 Hz`) saat suhu `> 27.0 °C` |
+| **LED Merah (R)** + **R1 (220 Ω)** | `A` (+ Anoda) | **Pin 17** | `GP13` | Merah | Menyala saat status **BAHAYA** |
+| **LED Merah (R)** | `C` (- Katoda) | **Pin 18** | `GND.4` | Hitam / Abu | Ground LED Merah |
+| **LED Kuning (Y)** + **R2 (220 Ω)** | `A` (+ Anoda) | **Pin 16** | `GP12` | Kuning / Emas | Menyala saat status **WARNING** |
+| **LED Kuning (Y)** | `C` (- Katoda) | **Pin 18** | `GND.4` | Hitam / Abu | Ground LED Kuning |
+| **LED Hijau (G)** + **R3 (220 Ω)** | `A` (+ Anoda) | **Pin 19** | `GP14` | Hijau | Menyala saat status **NORMAL** |
+| **LED Hijau (G)** | `C` (- Katoda) | **Pin 18** | `GND.4` | Hitam / Abu | Ground LED Hijau |
+| **Buzzer Piezo** | `Pin 2` (+ / Merah) | **Pin 20** | `GP15` | Oranye | Sinyal PWM alarm (`2400 Hz`) saat status **BAHAYA** |
 | **Buzzer Piezo** | `Pin 1` (- / Hitam) | **Pin 18** | `GND.4` | Hitam / Abu | Ground Buzzer |
 
 ### Catatan Penting Rangkaian Fisik vs Wokwi
 
-1. **Resistor Pull-Up DHT22 (`10 kΩ`):**
+1. **Modul Traffic Light LED RYG Fisik (4 Pin) vs 3 LED Diskrit:**
+   - Pada hardware fisik, jika Anda memakai **Modul Traffic Light LED RYG siap pakai** (biasanya memiliki 4 pin header: `GND`, `R`, `Y`, `G`), modul tersebut **sudah memiliki resistor bawaan** pada PCB-nya. Cukup sambungkan langsung:
+     - `R` (Merah) → **Pin 17 (`GP13`)**
+     - `Y` (Kuning) → **Pin 16 (`GP12`)**
+     - `G` (Hijau) → **Pin 19 (`GP14`)**
+     - `GND` → **Pin 18 (`GND.4`)**
+   - Jika memakai **3 LED terpisah** (atau di simulator Wokwi yang memakai 3 `wokwi-led`), pasang masing-masing resistor **220 Ω** seri di kaki Anoda (`+`).
+2. **Resistor Pull-Up DHT22 (`10 kΩ`):**
    - Jika memakai **DHT22 tipe 4 kaki (polos)** seperti di Wokwi, pasang resistor **4.7 kΩ – 10 kΩ** antara pin `SDA` dan `3V3`.
    - Jika memakai **modul DHT22 tipe 3 kaki (sudah terpasang di PCB kecil)**, resistor pull-up biasanya sudah ada di modulnya sehingga bisa langsung dihubungkan `VCC -> 3V3`, `DATA -> GP16`, `GND -> GND`.
-2. **Polaritas Buzzer:**
+3. **Polaritas Buzzer:**
    - Pada komponen `wokwi-buzzer`, **Pin 1 adalah Negatif (GND)** dan **Pin 2 adalah Positif (Signal PWM)**. Jangan terbalik agar suara muncul di simulasi.
    - Jika di perangkat keras fisik Anda memakai **Buzzer Aktif DC** (bukan buzzer pasif piezo), ubah `BUZZER_PASSIVE = False` di bagian konfigurasi `main.py`.
-3. **Alamat I2C LCD 16x2:**
+4. **Alamat I2C LCD 16x2:**
    - Program otomatis memindai alamat I2C (`0x27` maupun `0x3F`). Jika layar LCD fisik menyala tetapi teks belum terlihat, putar trimpot biru (potensiometer kontras) di belakang modul I2C LCD menggunakan obeng kecil.
    - Untuk pemakaian hardware fisik jangka panjang dengan LCD 5V, disarankan menambahkan *Logic Level Shifter* 3.3V–5V di jalur `SDA` dan `SCL` agar pin RP2040 lebih aman.
 
@@ -94,18 +121,22 @@ Proyek IoT pemantau suhu dan kelembaban berbasis **Raspberry Pi Pico W (MicroPyt
    ```
 5. Klik tombol **Restart Simulation** pada kanvas Wokwi (atau tekan `Ctrl+D` di *Wokwi Terminal*). Program akan langsung berjalan otomatis.
 
-### Cara Menguji Kondisi Aman vs Peringatan di Wokwi
+### Cara Menguji Kondisi Normal, Warning, dan Bahaya di Wokwi
 
-1. Saat simulasi baru dimulai, suhu default DHT22 adalah **25 °C** (`<= 27 °C`):
-   - **LED Hijau** menyala, **LED Merah** dan **Buzzer** mati.
-   - LCD menampilkan `Status: AMAN` di baris 1 dan `S:25.0°C K:60.0%` di baris 2.
-2. Klik komponen **DHT22** pada kanvas simulasi, lalu geser slider suhu ke atas **27 °C** (misalnya **30 °C**):
-   - **LED Hijau** langsung mati, **LED Merah** menyala.
-   - **Buzzer** berbunyi alarm putus-putus selama sekitar **3 detik** lalu berhenti otomatis agar tidak bising terus-menerus (bisa berbunyi lagi jika suhu sempat turun aman lalu naik lagi `> 27 °C`).
-   - Baris 1 LCD menampilkan teks berjalan `PERINGATAN! Suhu diatas 27 derajat`, sementara baris 2 menampilkan suhu & kelembaban terbaru.
-   - Serial Monitor mencetak `[ALARM] PERINGATAN! Suhu diatas 27 derajat`.
-   - Notifikasi peringatan langsung terkirim ke Telegram dan status alarm `1` tercatat di ThingSpeak.
-3. Turunkan kembali suhu ke `<= 27 °C` -> alarm berhenti otomatis, LED Hijau menyala kembali, dan pesan pemulihan terkirim ke Telegram.
+1. Saat simulasi baru dimulai, nilai default DHT22 adalah **25 °C** dan **60 %** (**NORMAL**):
+   - **LED Hijau** menyala, **LED Kuning**, **LED Merah**, dan **Buzzer** mati.
+   - LCD baris 1 menampilkan `NORMAL 25°C 60%`.
+   - LCD baris 2 terus menggulir *running text*: `Created by Antigravity with Support by Atem Andakara`.
+2. Klik komponen **DHT22** pada kanvas simulasi, lalu geser slider suhu ke **28 °C** (atau kelembaban ke **65 %** / **35 %**):
+   - **LED Kuning** langsung menyala (`WARNING`), LED Hijau & Merah mati, buzzer tetap diam.
+   - LCD baris 1 menampilkan `WARNING 28°C 60%` (atau sesuai nilai suhu/kelembaban aktual), sementara baris 2 tetap menggulir *running text*.
+3. Geser slider suhu ke atas **30 °C** (misalnya **32 °C**) atau kelembaban ke `< 30%` / `> 70%` (misalnya **80 %**):
+   - **LED Merah** langsung menyala (`BAHAYA`).
+   - **Buzzer** berbunyi alarm putus-putus selama sekitar **3 detik** lalu berhenti otomatis agar tidak bising terus-menerus (bisa berbunyi lagi jika status sempat turun ke Warning/Normal lalu masuk Bahaya lagi).
+   - LCD baris 1 menampilkan `BAHAYA 32°C 60%` (atau sesuai nilai aktual), baris 2 tetap menggulir *running text*.
+   - Serial Monitor mencetak `[BAHAYA] Suhu: ... | Lembab: ... | <penyebab>`.
+   - Notifikasi peringatan langsung terkirim ke Telegram dan status `2` tercatat di ThingSpeak.
+4. Turunkan kembali suhu ke `<= 27 °C` & kelembaban `40–60 %` → alarm berhenti otomatis, LED Hijau menyala kembali, LCD menampilkan `NORMAL XX°C xx%`, dan pesan pemulihan terkirim ke Telegram.
 
 ---
 
@@ -119,7 +150,7 @@ Proyek IoT pemantau suhu dan kelembaban berbasis **Raspberry Pi Pico W (MicroPyt
    - **Name:** `Monitoring Suhu & Kelembaban Pico W`
    - Centang **Field 1**, isi nama: `Suhu (C)`
    - Centang **Field 2**, isi nama: `Kelembaban (%)`
-   - Centang **Field 3**, isi nama: `Status Peringatan (0=Aman, 1=Panas)`
+   - Centang **Field 3**, isi nama: `Status Traffic Light (0=Normal, 1=Warning, 2=Bahaya)`
 4. Gulir ke bawah lalu klik **Save Channel**.
 5. Buka tab **API Keys** pada halaman channel Anda, lalu salin kode di bagian **Write API Key**.
 6. Buka file [main.py](main.py) dan masukkan kode tersebut pada baris berikut:
@@ -150,14 +181,21 @@ Grafik garis suhu dan kelembaban muncul otomatis begitu field diaktifkan:
    - **Units:** `°C`
    - **Update Interval:** `15` (detik)
    - Pada bagian **Range** (zona warna), klik **Add Range**:
-     - Zona Aman: `0` sampai `27` -> Warna **Green** (Hijau)
-     - Zona Waspada/Panas: `27` sampai `50` -> Warna **Red** (Merah)
+     - Zona Normal: `0` sampai `27` -> Warna **Green** (Hijau)
+     - Zona Warning: `27` sampai `30` -> Warna **Yellow** (Kuning)
+     - Zona Bahaya: `30` sampai `50` -> Warna **Red** (Merah)
 4. Klik **Create**.
 5. Ulangi klik **Add Widgets** -> **Gauge** untuk membuat **Gauge Kelembaban**:
    - **Name:** `Gauge Kelembaban`
    - **Field:** `Field 2`
    - **Min:** `0` | **Max:** `100`
    - Centang **Display Value**, **Units:** `%`, **Update Interval:** `15`.
+   - Zona warna (**Add Range**):
+     - Terlalu Kering (Bahaya): `0` sampai `30` -> **Red** (Merah)
+     - Agak Kering (Warning): `30` sampai `40` -> **Yellow** (Kuning)
+     - Ideal (Normal): `40` sampai `60` -> **Green** (Hijau)
+     - Agak Lembab (Warning): `60` sampai `70` -> **Yellow** (Kuning)
+     - Terlalu Lembab (Bahaya): `70` sampai `100` -> **Red** (Merah)
    - Klik **Create**.
 
 #### 3. Membuat Widget `Numeric Display` (Tampilan Angka Digital)
@@ -171,15 +209,15 @@ Grafik garis suhu dan kelembaban muncul otomatis begitu field diaktifkan:
 3. Klik **Create**.
 4. Buat satu lagi **Numeric Display** untuk `Kelembaban Saat Ini` menggunakan **Field 2** dan **Units:** `%`.
 
-#### 4. Membuat Widget `Lamp Indicator` (Lampu Peringatan > 27°C)
+#### 4. Membuat Widget `Lamp Indicator` (Lampu Peringatan Traffic Light)
 1. Klik **Add Widgets** -> pilih **Lamp Indicator** -> klik **Next**.
-2. Isi pengaturan:
-   - **Name:** `Lampu Peringatan Suhu (> 27°C)`
-   - **Condition:** pilih **Field 3** -> **is greater than** -> isi **`0`** *(atau langsung pilih **Field 1** -> **is greater than** -> isi **`27`**)*
+2. Isi pengaturan untuk indikator **BAHAYA (Merah)**:
+   - **Name:** `Lampu Bahaya (Merah)`
+   - **Condition:** pilih **Field 3** -> **is greater than** -> isi **`1`** *(bernilai `2` saat Bahaya)*
    - **Update Interval:** `15`
    - **Color:** pilih **Red** (Merah)
 3. Klik **Create**.
-4. Hasilnya: Lampu indikator di dashboard ThingSpeak akan otomatis menyala merah ketika suhu melewati `27 °C` dan padam ketika suhu kembali aman.
+4. *(Opsional)* Buat satu lagi **Lamp Indicator** untuk indikator **WARNING (Kuning)** dengan **Field 3** -> **is equal to** -> **`1`** dan warna **Yellow**.
 
 ---
 
@@ -212,22 +250,23 @@ TELEGRAM_SEND_RECOVERY = True
 ```
 
 ### Contoh Pesan Peringatan yang Masuk ke Telegram
-Saat suhu terdeteksi di atas `27.0 °C`:
+Saat kondisi memasuki **BAHAYA** (suhu `> 30 °C` atau kelembaban `< 30%` / `> 70%`):
 ```text
-[Device-1] PERINGATAN! Suhu diatas 27 derajat
+[Device-1] BAHAYA! Kondisi Lingkungan Melebihi Batas
 Perangkat     : Device-1
-Suhu saat ini : 28.5 C
-Kelembaban    : 65.0 %
-Batas aman    : <= 27.0 C
-Status        : LED MERAH & Alarm Peringatan AKTIF
+Suhu saat ini : 31.5 C (Normal <= 27.0 C)
+Kelembaban    : 74.0 % (Ideal 40-60 %)
+Penyebab      : Suhu > 30.0C, Lembab > 70% (Basah)
+Status        : LED MERAH (BAHAYA) & Alarm AKTIF
 ```
-Saat suhu turun kembali menjadi `<= 27.0 °C`:
+Saat kondisi turun kembali menjadi **NORMAL** (atau **WARNING**):
 ```text
-[Device-1] INFO: Suhu kembali AMAN
+[Device-1] INFO: Kondisi Kembali NORMAL
 Perangkat     : Device-1
-Suhu saat ini : 26.2 C
-Kelembaban    : 61.5 %
-Status        : LED HIJAU AKTIF
+Suhu saat ini : 25.8 C
+Kelembaban    : 56.0 %
+Keterangan    : Suhu & Kelembaban Ideal
+Status        : LED HIJAU (NORMAL) AKTIF
 ```
 
 ### Menggunakan 1 Telegram untuk 2 Device (atau Lebih)
@@ -244,9 +283,14 @@ Pengaturan di masing-masing Pico W:
 
 ---
 
-## 6. Cara Memasang ke Raspberry Pi Pico W Fisik agar Running Otomatis
+## 6. Cara Memasang ke Raspberry Pi Pico W Fisik agar Running Standalone Otomatis
 
-Di lingkungan MicroPython, Raspberry Pi Pico W memiliki aturan booting bawaan: setiap kali mendapatkan daya listrik, Pico W otomatis mencari dan mengeksekusi file bernama **`main.py`** di direktori utama (*root* `/`) memori flash internalnya — tanpa perlu tersambung ke komputer ataupun aplikasi editor.
+Di lingkungan MicroPython, Raspberry Pi Pico W memiliki aturan booting bawaan: setiap kali mendapatkan daya listrik, Pico W otomatis mencari dan mengeksekusi file bernama **`main.py`** di direktori utama (*root* `/`) memori flash internalnya — **tanpa perlu tersambung ke komputer ataupun menjalankan klik Run di Thonny**.
+
+Program pada [main.py](main.py) juga sudah dirancang agar **running text LCD tetap berjalan mulus secara standalone**:
+- Ada jeda stabilisasi daya awal (`300 ms`) & *auto-retry* inisialisasi I2C LCD saat menyala dari charger/powerbank.
+- Koneksi ulang Wi-Fi di dalam loop bersifat **non-blocking**, sehingga apabila perangkat dipakai di lokasi tanpa Wi-Fi (atau `WIFI_SSID` belum diubah), teks berjalan baris 2 tidak pernah macet/membeku.
+- Dilengkapi pengaman *top-level* untuk pemulihan otomatis apabila terjadi gangguan sesaat.
 
 ### Tahap 1: Pasang Firmware MicroPython di Pico W (Jika Belum Pernah)
 1. Tahan tombol putih **BOOTSEL** pada papan Raspberry Pi Pico W.
@@ -256,7 +300,7 @@ Di lingkungan MicroPython, Raspberry Pi Pico W memiliki aturan booting bawaan: s
 5. Drive `RPI-RP2` akan tertutup otomatis dan Pico W melakukan restart dengan MicroPython aktif.
 
 ### Tahap 2: Sesuaikan Konfigurasi Perangkat & Wi-Fi di `main.py`
-Sebelum diunggah ke Pico W fisik, sesuaikan `DEVICE_NAME` (terutama jika memasang 2 device dengan 1 Telegram), serta ganti `WIFI_SSID` dan `WIFI_PASSWORD` dari `Wokwi-GUEST` ke jaringan Wi-Fi asli Anda (catatan: Pico W mendukung Wi-Fi **2.4 GHz**, bukan 5 GHz):
+Sebelum diunggah ke Pico W fisik, sesuaikan `DEVICE_NAME` (terutama jika memasang 2 device dengan 1 Telegram), serta ganti `WIFI_SSID` dan `WIFI_PASSWORD` dari `Wokwi-GUEST` ke jaringan Wi-Fi asli Anda (catatan: Pico W mendukung Wi-Fi **2.4 GHz**, bukan 5 GHz; jika ingin murni offline tanpa Wi-Fi, boleh isi `WIFI_SSID = ""`):
 ```python
 DEVICE_NAME = "Device-1 (Ruang A)"  # Bedakan nama untuk setiap Pico W
 WIFI_SSID = "Nama_WiFi_2.4GHz_Anda"
@@ -286,12 +330,12 @@ Pilih salah satu cara berikut:
    ```
    Pastikan nama `main.py` muncul dalam daftar.
 
-### Tahap 4: Uji Running Otomatis Tanpa Laptop
+### Tahap 4: Uji Running Standalone Otomatis Tanpa Thonny / Laptop
 1. Cabut kabel USB Pico W dari laptop.
 2. Colokkan kabel USB Pico W ke **adaptor charger HP 5V**, **powerbank**, atau port USB listrik lainnya.
-3. Dalam 2–3 detik setelah mendapat listrik:
-   - LED Merah, LED Hijau, dan Buzzer berkedip/berbunyi singkat sebagai tanda sistem mulai menyala.
-   - LCD 16x2 menyala menampilkan `Monitor DHT22` -> `Wi-Fi Terhubung!` -> langsung memantau suhu dan kelembaban secara otomatis terus-menerus.
+3. Dalam 1–2 detik setelah mendapat listrik:
+   - LED Merah (`GP13`), Kuning (`GP12`), dan Hijau (`GP14`) menyala bergantian singkat disertai bunyi Buzzer singkat sebagai uji wiring awal.
+   - LCD 16x2 menyala: baris 2 langsung menjalankan *running text* `Created by Antigravity with Support by Atem Andakara` terus-menerus, dan baris 1 segera menampilkan status (`NORMAL XX°C xx%` / `WARNING XX°C xx%` / `BAHAYA XX°C xx%`) secara otomatis tanpa perlu membuka Thonny.
 
 > **Tips Mengedit Ulang Setelah Auto-Run Aktif:**
 > Jika suatu saat Anda menyambungkan kembali Pico W ke laptop dan ingin mengedit `main.py`, buka **Thonny** lalu klik tombol merah **Stop/Restart backend** (atau tekan `Ctrl+C` di Shell) untuk menghentikan loop sementara, edit file, lalu simpan ulang ke Pico.
