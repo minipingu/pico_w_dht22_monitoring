@@ -17,7 +17,7 @@ Proyek IoT pemantau suhu dan kelembaban berbasis **Raspberry Pi Pico W (MicroPyt
     - Merah: `BAHAYA 31°C 75%`
   - **Baris 2 (Bawah):** Menampilkan *running text* (teks berjalan) terus-menerus: `Created by Antigravity with Support by Atem Andakara` — tetap berjalan halus secara *standalone* (tanpa harus di-run di Thonny, dengan koneksi Wi-Fi *non-blocking*).
 - **Koneksi Wi-Fi Terkonfigurasi & Non-Blocking:** Mudah diubah di bagian atas `main.py` (`Wokwi-GUEST` untuk simulasi atau Wi-Fi 2.4 GHz untuk Pico W fisik), tanpa membekukan tampilan LCD saat router belum terhubung.
-- **Integrasi ThingSpeak:** Mengirim suhu (`field1`), kelembaban (`field2`), dan level status Traffic Light (`field3`: `0=NORMAL`, `1=WARNING`, `2=BAHAYA`) secara berkala setiap 20 detik, siap dipantau lewat widget bawaan ThingSpeak.
+- **Integrasi ThingSpeak:** Mengirim data suhu, kelembaban, level status Traffic Light (`0=NORMAL`, `1=WARNING`, `2=BAHAYA`) ke nomor field yang dapat disesuaikan per perangkat (`Device-1`: `field1–field3`, `Device-2`: `field4–field6`) beserta parameter `status=DEVICE_NAME` setiap 20 detik, siap dipantau lewat widget bawaan ThingSpeak.
 - **Notifikasi Telegram Bot:** Mengirim pesan peringatan otomatis ke Telegram saat status **BAHAYA** lengkap dengan penyebabnya (beserta jeda anti-spam 60 detik, pesan pemulihan saat kembali ke `NORMAL` / `WARNING`, dan identitas `DEVICE_NAME` untuk multi-perangkat).
 - **Mandiri Tanpa Library Tambahan:** Driver LCD 16x2 I2C sudah tertanam langsung di dalam [main.py](main.py), cukup 1 file kode saja.
 
@@ -146,18 +146,29 @@ Penentuan standar kelembaban mengikuti pedoman kualitas udara dalam ruang **Perm
 
 1. Buka situs `https://thingspeak.com` lalu **Sign In** (atau buat akun gratis menggunakan akun MathWorks).
 2. Klik menu **Channels** -> **My Channels** -> klik tombol **New Channel**.
-3. Isi konfigurasi channel berikut:
-   - **Name:** `Monitoring Suhu & Kelembaban Pico W`
-   - Centang **Field 1**, isi nama: `Suhu (C)`
-   - Centang **Field 2**, isi nama: `Kelembaban (%)`
-   - Centang **Field 3**, isi nama: `Status Traffic Light (0=Normal, 1=Warning, 2=Bahaya)`
+3. Isi konfigurasi channel (nama field disesuaikan dengan `DEVICE_NAME`, tanpa perlu keterangan satuan):
+   - **Name:** `Monitoring Suhu & Kelembaban`
+   - Centang **Field 1**, isi nama: `Suhu Device-1`
+   - Centang **Field 2**, isi nama: `Kelembaban Device-1`
+   - Centang **Field 3**, isi nama: `Status Device-1`
+   - *(Opsional jika menggabungkan 2 perangkat dalam 1 Channel ThingSpeak yang sama):*
+     - Centang **Field 4**, isi nama: `Suhu Device-2`
+     - Centang **Field 5**, isi nama: `Kelembaban Device-2`
+     - Centang **Field 6**, isi nama: `Status Device-2`
+   - Centang **Show Status** agar parameter `status` (berisi `DEVICE_NAME`) ikut terlihat pada tampilan channel.
 4. Gulir ke bawah lalu klik **Save Channel**.
 5. Buka tab **API Keys** pada halaman channel Anda, lalu salin kode di bagian **Write API Key**.
-6. Buka file [main.py](main.py) dan masukkan kode tersebut pada baris berikut:
+6. Buka file [main.py](main.py) dan sesuaikan Write API Key serta nomor field untuk masing-masing device:
    ```python
+   # Contoh untuk Device-1
+   DEVICE_NAME = "Device-1"
    THINGSPEAK_API_KEY = "MASUKKAN_WRITE_API_KEY_ANDA"
+   THINGSPEAK_FIELD_SUHU = 1
+   THINGSPEAK_FIELD_KELEMBABAN = 2
+   THINGSPEAK_FIELD_STATUS = 3
    ```
-7. Jalankan simulasi atau Pico W Anda. Data otomatis masuk ke ThingSpeak setiap **20 detik** (batas minimum akun gratis ThingSpeak adalah 15 detik per pengiriman).
+   *(Untuk **Device-2** jika memakai 1 Channel yang sama, ubah `DEVICE_NAME = "Device-2"` serta set field menjadi `4`, `5`, dan `6`. Karena akun gratis ThingSpeak memiliki batas minimal jeda **15 detik** per channel, jika 2 device memakai 1 Write API Key yang sama, naikkan `THINGSPEAK_INTERVAL_MS` menjadi `35000` atau gunakan 2 Channel terpisah agar tidak terkena rate limit).*
+7. Jalankan simulasi atau Pico W Anda. Data otomatis masuk ke ThingSpeak lengkap dengan parameter `status=DEVICE_NAME`.
 
 ### B. Tata Cara Pembuatan Widget Bawaan ThingSpeak (Tanpa HTML)
 
@@ -166,30 +177,30 @@ Semua tampilan di bawah menggunakan **Widget resmi bawaan ThingSpeak** yang ada 
 #### 1. Merapikan Grafik Bawaan (`Field 1 Chart` & `Field 2 Chart`)
 Grafik garis suhu dan kelembaban muncul otomatis begitu field diaktifkan:
 1. Pada tab **Private View**, klik ikon pensil (**Chart Options**) di pojok kanan atas grafik **Field 1**.
-2. Atur **Title** menjadi `Grafik Suhu Ruangan (°C)` dan **Y-Axis Label** menjadi `Suhu (°C)`.
+2. Atur **Title** menjadi `Grafik Suhu Device-1` dan **Y-Axis Label** menjadi `Suhu Device-1`.
 3. Atur **Results** (misalnya `60`) agar grafik fokus pada data terbaru, lalu klik **Save**.
-4. Ulangi langkah yang sama untuk grafik **Field 2** dengan judul `Grafik Kelembaban Udara (%)`.
+4. Ulangi langkah yang sama untuk grafik **Field 2** dengan **Title** `Grafik Kelembaban Device-1` dan **Y-Axis Label** `Kelembaban Device-1`.
+5. *(Jika ada Device-2 di channel yang sama, rapikan juga **Field 4** untuk `Grafik Suhu Device-2` dan **Field 5** untuk `Grafik Kelembaban Device-2`).*
 
 #### 2. Membuat Widget `Gauge` (Jarum Pengukur Suhu & Kelembaban)
 1. Pada halaman **Private View**, klik tombol **Add Widgets** di bagian atas.
 2. Pilih **Gauge** -> klik **Next**.
-3. Isi pengaturan **Gauge Suhu**:
-   - **Name:** `Gauge Suhu`
-   - **Field:** `Field 1`
+3. Isi pengaturan **Gauge Suhu Device-1**:
+   - **Name:** `Gauge Suhu Device-1`
+   - **Field:** `Field 1` *(atau `Field 4` untuk Device-2)*
    - **Min:** `0` | **Max:** `50`
    - Centang **Display Value**
-   - **Units:** `°C`
    - **Update Interval:** `15` (detik)
    - Pada bagian **Range** (zona warna), klik **Add Range**:
      - Zona Normal: `0` sampai `27` -> Warna **Green** (Hijau)
      - Zona Warning: `27` sampai `30` -> Warna **Yellow** (Kuning)
      - Zona Bahaya: `30` sampai `50` -> Warna **Red** (Merah)
 4. Klik **Create**.
-5. Ulangi klik **Add Widgets** -> **Gauge** untuk membuat **Gauge Kelembaban**:
-   - **Name:** `Gauge Kelembaban`
-   - **Field:** `Field 2`
+5. Ulangi klik **Add Widgets** -> **Gauge** untuk membuat **Gauge Kelembaban Device-1**:
+   - **Name:** `Gauge Kelembaban Device-1`
+   - **Field:** `Field 2` *(atau `Field 5` untuk Device-2)*
    - **Min:** `0` | **Max:** `100`
-   - Centang **Display Value**, **Units:** `%`, **Update Interval:** `15`.
+   - Centang **Display Value**, **Update Interval:** `15`.
    - Zona warna (**Add Range**):
      - Terlalu Kering (Bahaya): `0` sampai `30` -> **Red** (Merah)
      - Agak Kering (Warning): `30` sampai `40` -> **Yellow** (Kuning)
@@ -201,23 +212,22 @@ Grafik garis suhu dan kelembaban muncul otomatis begitu field diaktifkan:
 #### 3. Membuat Widget `Numeric Display` (Tampilan Angka Digital)
 1. Klik **Add Widgets** -> pilih **Numeric Display** -> klik **Next**.
 2. Isi pengaturan:
-   - **Name:** `Suhu Saat Ini`
-   - **Field:** `Field 1`
+   - **Name:** `Suhu Device-1`
+   - **Field:** `Field 1` *(atau `Field 4` untuk Device-2)*
    - **Update Interval:** `15`
-   - **Units:** `°C`
    - **Data Type:** `Decimal` dengan `1 decimal place`
 3. Klik **Create**.
-4. Buat satu lagi **Numeric Display** untuk `Kelembaban Saat Ini` menggunakan **Field 2** dan **Units:** `%`.
+4. Buat satu lagi **Numeric Display** untuk `Kelembaban Device-1` menggunakan **Field 2** *(atau `Field 5` untuk Device-2)*.
 
 #### 4. Membuat Widget `Lamp Indicator` (Lampu Peringatan Traffic Light)
 1. Klik **Add Widgets** -> pilih **Lamp Indicator** -> klik **Next**.
 2. Isi pengaturan untuk indikator **BAHAYA (Merah)**:
-   - **Name:** `Lampu Bahaya (Merah)`
-   - **Condition:** pilih **Field 3** -> **is greater than** -> isi **`1`** *(bernilai `2` saat Bahaya)*
+   - **Name:** `Lampu Bahaya Device-1`
+   - **Condition:** pilih **Field 3** *(atau **Field 6** untuk Device-2)* -> **is greater than** -> isi **`1`** *(bernilai `2` saat Bahaya)*
    - **Update Interval:** `15`
    - **Color:** pilih **Red** (Merah)
 3. Klik **Create**.
-4. *(Opsional)* Buat satu lagi **Lamp Indicator** untuk indikator **WARNING (Kuning)** dengan **Field 3** -> **is equal to** -> **`1`** dan warna **Yellow**.
+4. *(Opsional)* Buat satu lagi **Lamp Indicator** untuk indikator **WARNING (Kuning)** dengan **Name:** `Lampu Warning Device-1`, **Field 3** -> **is equal to** -> **`1`** dan warna **Yellow**.
 
 ---
 
@@ -276,10 +286,11 @@ Pengaturan di masing-masing Pico W:
 
 | Pengaturan di `main.py` | Pico W #1 | Pico W #2 | Keterangan |
 | :--- | :--- | :--- | :--- |
-| `DEVICE_NAME` | `"Device-1 (Ruang A)"` | `"Device-2 (Ruang B)"` | Nama perangkat (*device name*) **dibedakan** agar notifikasi Telegram jelas asalnya |
+| `DEVICE_NAME` | `"Device-1"` | `"Device-2"` | Nama perangkat (*device name*) **dibedakan** untuk Telegram & parameter `status` ThingSpeak |
 | `TELEGRAM_BOT_TOKEN` | Token Bot Anda | Token Bot **yang sama** | Sama persis |
 | `TELEGRAM_CHAT_ID` | Chat ID Anda | Chat ID **yang sama** | Sama persis |
-| `THINGSPEAK_API_KEY` | Write Key Channel 1 | Write Key **Channel 2** | **Disarankan pakai 2 Channel berbeda** (1 akun gratis ThingSpeak bisa buat hingga 4 Channel) agar pengiriman tiap 20 detik tidak saling menimpa / terkena limit 15 detik |
+| `THINGSPEAK_API_KEY` | Write Key Channel Anda | Write Key **yang sama** *(1 Channel)* atau **Channel 2** | Jika pakai **1 Channel sama**, atur field terpisah (`1,2,3` & `4,5,6`) dan jeda `THINGSPEAK_INTERVAL_MS >= 35000`; jika pakai **2 Channel terpisah**, masing-masing tetap memakai field `1,2,3` |
+| `THINGSPEAK_FIELD_SUHU / KELEMBABAN / STATUS` | `1, 2, 3` | `4, 5, 6` *(1 Channel)* / `1, 2, 3` *(2 Channel)* | Menyesuaikan nomor field ThingSpeak dengan masing-masing perangkat |
 
 ---
 

@@ -14,7 +14,7 @@
 #    - Baris 2: Running text standalone terus-menerus:
 #               "Created by Antigravity with Support by Atem Andakara"
 # 5. Berjalan standalone otomatis saat dinyalakan (tanpa perlu Thonny/PC, Wi-Fi non-blocking)
-# 6. Kirim data berkala ke ThingSpeak (Field 1: Suhu, Field 2: Kelembaban, Field 3: Status 0/1/2)
+# 6. Kirim data berkala ke ThingSpeak (nomor field dapat disesuaikan per perangkat + status=DEVICE_NAME)
 # 7. Kirim notifikasi peringatan otomatis ke Telegram Bot saat status BAHAYA
 # ==============================================================================
 
@@ -57,6 +57,12 @@ WIFI_PASSWORD = ""
 THINGSPEAK_API_KEY = "MASUKKAN_WRITE_API_KEY_THINGSPEAK"
 THINGSPEAK_URL = "https://api.thingspeak.com/update"
 THINGSPEAK_INTERVAL_MS = 20000  # Minimal 15000 ms (15 detik) untuk akun gratis
+
+# Nomor field ThingSpeak (1..8) - sesuaikan per perangkat jika memakai 1 Channel bersama:
+# Contoh: Device-1 -> Field 1, 2, 3 | Device-2 -> Field 4, 5, 6
+THINGSPEAK_FIELD_SUHU = 1
+THINGSPEAK_FIELD_KELEMBABAN = 2
+THINGSPEAK_FIELD_STATUS = 3
 
 # ==============================================================================
 # 3. PENGATURAN TELEGRAM BOT
@@ -403,22 +409,46 @@ def telegram_siap():
     )
 
 
+def _url_encode(text):
+    """Percent-encode string sederhana yang kompatibel penuh dengan MicroPython."""
+    aman = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~"
+    hasil = []
+    for ch in str(text):
+        if ch in aman:
+            hasil.append(ch)
+        elif ch == " ":
+            hasil.append("%20")
+        else:
+            for b in ch.encode("utf-8"):
+                hasil.append("%{:02X}".format(b))
+    return "".join(hasil)
+
+
 def kirim_thingspeak(suhu, kelembaban, status_level):
-    """Mengirim suhu, kelembaban, dan level traffic light (0/1/2) ke ThingSpeak."""
+    """Mengirim suhu, kelembaban, level status (0/1/2), dan status=DEVICE_NAME ke ThingSpeak."""
     if not thingspeak_siap():
         return False
     if not wlan.isconnected():
         print("[ThingSpeak] Dilewati: Wi-Fi belum terhubung.")
         return False
 
-    url = "{}?api_key={}&field1={:.1f}&field2={:.1f}&field3={}".format(
-        THINGSPEAK_URL, THINGSPEAK_API_KEY.strip(), suhu, kelembaban, status_level
+    f_suhu = int(THINGSPEAK_FIELD_SUHU)
+    f_lembab = int(THINGSPEAK_FIELD_KELEMBABAN)
+    f_status = int(THINGSPEAK_FIELD_STATUS)
+
+    url = "{}?api_key={}&field{}={:.1f}&field{}={:.1f}&field{}={}&status={}".format(
+        THINGSPEAK_URL,
+        THINGSPEAK_API_KEY.strip(),
+        f_suhu, suhu,
+        f_lembab, kelembaban,
+        f_status, status_level,
+        _url_encode(DEVICE_NAME),
     )
     try:
         status, text = _http_get(url)
         if status == 200 and text.strip() != "0":
-            print("[ThingSpeak] Terkirim (Entry ID: {}) -> Suhu: {:.1f} C | Lembab: {:.1f} % | Level: {}".format(
-                text.strip(), suhu, kelembaban, status_level
+            print("[ThingSpeak] Terkirim (Entry ID: {}, Device: {}) -> field{}={:.1f} | field{}={:.1f} | field{}={}".format(
+                text.strip(), DEVICE_NAME, f_suhu, suhu, f_lembab, kelembaban, f_status, status_level
             ))
             return True
         print("[ThingSpeak] Gagal / Rate limit (HTTP {}, Resp: {})".format(status, text.strip()))
