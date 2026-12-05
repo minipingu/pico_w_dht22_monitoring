@@ -2,6 +2,39 @@
 
 Proyek IoT pemantau suhu dan kelembaban berbasis **Raspberry Pi Pico W (MicroPython)** dengan indikator **Traffic Light LED RYG (Red - Yellow - Green)** yang dapat langsung dijalankan di **Wokwi Simulator** maupun diunggah ke perangkat **Raspberry Pi Pico W fisik** untuk berjalan secara *standalone* otomatis tanpa Thonny.
 
+## Daftar Isi
+
+- [Daftar Fitur](#daftar-fitur)
+- [Standar Ambang Batas Suhu & Kelembaban](#standar-ambang-batas-suhu--kelembaban)
+- [1. Struktur Berkas Proyek](#1-struktur-berkas-proyek)
+- [2. Gambar & Tabel Skema Wiring](#2-gambar--tabel-skema-wiring)
+  - [Tabel Koneksi Pinout Lengkap](#tabel-koneksi-pinout-lengkap)
+  - [Catatan Penting Rangkaian Fisik vs Wokwi](#catatan-penting-rangkaian-fisik-vs-wokwi)
+- [3. Cara Menjalankan di Wokwi Simulator](#3-cara-menjalankan-di-wokwi-simulator)
+  - [Opsi A: Melalui Wokwi Web (`wokwi.com`)](#opsi-a-melalui-wokwi-web-wokwicom)
+  - [Opsi B: Melalui VS Code (Ekstensi Wokwi Simulator)](#opsi-b-melalui-vs-code-ekstensi-wokwi-simulator)
+  - [Cara Menguji Kondisi Normal, Warning, dan Bahaya di Wokwi](#cara-menguji-kondisi-normal-warning-dan-bahaya-di-wokwi)
+- [4. Cara Menghubungkan ke ThingSpeak & Membuat Widget Bawaan (Tanpa HTML)](#4-cara-menghubungkan-ke-thingspeak--membuat-widget-bawaan-tanpa-html)
+  - [A. Membuat Channel & Mengambil Write API Key](#a-membuat-channel--mengambil-write-api-key)
+  - [B. Tata Cara Pembuatan Widget Bawaan ThingSpeak (Tanpa HTML)](#b-tata-cara-pembuatan-widget-bawaan-thingspeak-tanpa-html)
+    - [1. Merapikan Grafik Bawaan (`Field 1 Chart` & `Field 2 Chart`)](#1-merapikan-grafik-bawaan-field-1-chart--field-2-chart)
+    - [2. Membuat Widget `Gauge` (Jarum Pengukur Suhu & Kelembaban)](#2-membuat-widget-gauge-jarum-pengukur-suhu--kelembaban)
+    - [3. Membuat Widget `Numeric Display` (Tampilan Angka Digital)](#3-membuat-widget-numeric-display-tampilan-angka-digital)
+    - [4. Membuat Widget `Lamp Indicator` (Lampu Peringatan Traffic Light)](#4-membuat-widget-lamp-indicator-lampu-peringatan-traffic-light)
+- [5. Cara Mengaktifkan Peringatan ke Telegram](#5-cara-mengaktifkan-peringatan-ke-telegram)
+  - [Langkah 1: Membuat Bot Telegram & Mendapatkan Token](#langkah-1-membuat-bot-telegram--mendapatkan-token)
+  - [Langkah 2: Mengaktifkan Bot & Mendapatkan Chat ID](#langkah-2-mengaktifkan-bot--mendapatkan-chat-id)
+  - [Langkah 3: Memasukkan Konfigurasi ke `main.py`](#langkah-3-memasukkan-konfigurasi-ke-mainpy)
+  - [Contoh Pesan Peringatan yang Masuk ke Telegram](#contoh-pesan-peringatan-yang-masuk-ke-telegram)
+  - [Menggunakan 1 Telegram untuk 2 Device (atau Lebih)](#menggunakan-1-telegram-untuk-2-device-atau-lebih)
+- [6. Cara Memasang ke Raspberry Pi Pico W Fisik agar Running Standalone Otomatis](#6-cara-memasang-ke-raspberry-pi-pico-w-fisik-agar-running-standalone-otomatis)
+  - [Tahap 1: Pasang Firmware MicroPython di Pico W (Jika Belum Pernah)](#tahap-1-pasang-firmware-micropython-di-pico-w-jika-belum-pernah)
+  - [Tahap 2: Sesuaikan Konfigurasi Perangkat & Wi-Fi di `main.py`](#tahap-2-sesuaikan-konfigurasi-perangkat--wi-fi-di-mainpy)
+  - [Tahap 3: Simpan sebagai `main.py` di Memori Flash Pico W](#tahap-3-simpan-sebagai-mainpy-di-memori-flash-pico-w)
+    - [Cara A: Menggunakan Thonny IDE (Paling Mudah)](#cara-a-menggunakan-thonny-ide-paling-mudah)
+    - [Cara B: Menggunakan Terminal (`mpremote`)](#cara-b-menggunakan-terminal-mpremote)
+  - [Tahap 4: Uji Running Standalone Otomatis Tanpa Thonny / Laptop](#tahap-4-uji-running-standalone-otomatis-tanpa-thonny--laptop)
+
 ## Daftar Fitur
 
 - **Pembacaan Sensor DHT22 (`GP16`)** secara real-time setiap 2 detik (suhu dalam °C dan kelembaban dalam %).
